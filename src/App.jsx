@@ -63,7 +63,8 @@ const bibliaData = (() => {
 import { 
   Search, Music, Image, MonitorOff, Type, Settings, Play, 
   Layers, Eye, EyeOff, Moon, Zap, Volume2, Palette, BookOpen, Heart, 
-  RotateCcw, Pencil, Trash2, Plus, X, ChevronRight, ListMusic, FileText, Sliders
+  RotateCcw, Pencil, Trash2, Plus, X, ChevronRight, ListMusic, FileText, Sliders,
+  ListPlus, ChevronUp, ChevronDown, Megaphone
 } from 'lucide-react';
 import { buildSongsIndex } from './search';
 import { buildBibleIndex, suggestBible } from './searchBible';
@@ -234,6 +235,38 @@ function extraerLetraCancion(s) {
   return String(s.letra || s.le || s.texto || '');
 }
 
+// Extrae las estrofas de una canción (array de estrofas o letra dividida por párrafos)
+function extraerEstrofasDeCancion(s) {
+  if (!s || typeof s !== 'object') return [];
+  const deArray = Array.isArray(s.estrofas)
+    ? s.estrofas
+        .map((e) => {
+          if (e == null) return '';
+          if (typeof e === 'string') return e.trim();
+          return String(e.texto || e.letra || e.titulo || '').trim();
+        })
+        .filter(Boolean)
+    : [];
+  if (deArray.length > 0) return deArray;
+  const directLyrics = s.letra ?? s.le ?? s.Letra ?? s.texto ?? s.lyrics ?? s.letraOriginal;
+  const letra = typeof directLyrics === 'string' ? directLyrics.trim() : '';
+  return letra.split(/\n\s*\n/).map((st) => st.trim()).filter(Boolean);
+}
+
+// Etiqueta y color del badge de tipo en la Lista de Culto
+function tipoLabelLista(tipo) {
+  if (tipo === 'alabanza') return 'Alabanza';
+  if (tipo === 'biblia') return 'Biblia';
+  if (tipo === 'mensaje') return 'Mensaje';
+  return 'Ítem';
+}
+function tipoBadgeClassLista(tipo) {
+  if (tipo === 'alabanza') return 'bg-blue-500/20 text-blue-300';
+  if (tipo === 'biblia') return 'bg-emerald-500/20 text-emerald-300';
+  if (tipo === 'mensaje') return 'bg-violet-500/20 text-violet-300';
+  return 'bg-slate-700/40 text-slate-300';
+}
+
 // Normalización profunda de título: elimina prefijo numérico y puntuación
 function normalizarTituloProfundo(t) {
   return String(t || '')
@@ -391,7 +424,7 @@ function useDragResize(initialWidth, minWidth) {
 }
 
 function Operador() {
-  const { texto, titulo, fondo, enviarTexto, setFondo, toggleBlackout, toggleText, isBlackout, showText, setlist, addToSetlist, removeFromSetlist, setEstado, fuente, negrita, autoSize, mayusculas, colorTexto, colorSombra, paddingSuperior, paddingLateral, strokeWidth, strokeColor, alineacionVertical } = useStore();
+  const { texto, titulo, fondo, enviarTexto, setFondo, toggleBlackout, toggleText, isBlackout, showText, setEstado, fuente, negrita, autoSize, mayusculas, colorTexto, colorSombra, paddingSuperior, paddingLateral, strokeWidth, strokeColor, alineacionVertical, listaCulto, agregarAListaCulto, quitarDeListaCulto, moverItemListaCulto, vaciarListaCulto, alertaEmergencia, setAlertaEmergencia } = useStore();
 
   // ═══════════════════════════════════════════════════════════════════════
   // EFECTO: SINCRONIZAR ESTADO DEL PROYECTOR (Electron IPC)
@@ -420,6 +453,7 @@ function Operador() {
         strokeWidth: state.strokeWidth,
         strokeColor: state.strokeColor,
         alineacionVertical: state.alineacionVertical,
+        alertaEmergencia: state.alertaEmergencia,
       });
     };
 
@@ -438,6 +472,8 @@ function Operador() {
   const [searchBiblia, setSearchBiblia] = useState('');
   const [imageSearchTerm, setImageSearchTerm] = useState('');
   const [showSettings, setShowSettings] = useState(false);
+  const [showAlertaPopover, setShowAlertaPopover] = useState(false);
+  const [alertaTextoInput, setAlertaTextoInput] = useState('');
   // Reloj de cabina en tiempo real (formato estricto HH:MM:SS, 24h)
   const formatearReloj = () => {
     const d = new Date();
@@ -1218,6 +1254,51 @@ function Operador() {
     setShowForm(false);
   };
 
+  // ═══════════════════════════════════════════════════════════════════════
+  // LISTA DE CULTO: agregar la selección actual y activar un ítem (click-to-load)
+  // ═══════════════════════════════════════════════════════════════════════
+  const agregarSeleccionActualALista = () => {
+    if (activeTab === 'canciones' && cancionSeleccionada) {
+      const titulo = cancionSeleccionada?.titulo || cancionSeleccionada?.ti || '(sin título)';
+      agregarAListaCulto({
+        tipo: 'alabanza',
+        titulo,
+        subtitulo: cancionSeleccionada?.autor || 'Alabanza',
+        data: { cancion: cancionSeleccionada },
+      });
+    } else if (activeTab === 'biblias') {
+      const versiculo = currentChapterVerses?.[selectedVerse - 1] || '';
+      agregarAListaCulto({
+        tipo: 'biblia',
+        titulo: `${selectedBook} ${selectedChapter}:${selectedVerse}`,
+        subtitulo: versiculo,
+        data: { libro: selectedBook, capitulo: selectedChapter, versiculo: selectedVerse, texto: versiculo },
+      });
+    }
+  };
+
+  const activarItemListaCulto = (item) => {
+    if (!item) return;
+    if (item.tipo === 'alabanza' && item.data?.cancion) {
+      setCancionSeleccionada(item.data.cancion);
+      setShowForm(false);
+      setActiveTab('canciones');
+      const estrofas = extraerEstrofasDeCancion(item.data.cancion);
+      if (estrofas.length > 0) {
+        enviarTexto(estrofas[0], item.data.cancion?.titulo || item.data.cancion?.ti || '');
+      }
+    } else if (item.tipo === 'biblia' && item.data) {
+      setActiveTab('biblias');
+      setSelectedBook(item.data.libro);
+      setSelectedChapter(item.data.capitulo);
+      setSelectedVerse(item.data.versiculo);
+      if (item.data.texto) enviarTexto(item.data.texto, item.titulo);
+    } else if (item.tipo === 'mensaje' && item.data?.texto) {
+      setActiveTab('mensajes');
+      enviarTexto(item.data.texto, item.data.tituloProyectado || item.titulo);
+    }
+  };
+
   return (
     <div className="h-screen bg-slate-950 text-slate-100 flex overflow-hidden font-sans select-none relative">
       
@@ -1262,7 +1343,7 @@ function Operador() {
           <MensajesView listWidth={mensajesListWidth} onListSplitterDown={onMensajesListResize} />
           <div onMouseDown={onMensajesPanelResize} className="w-1.5 shrink-0 cursor-col-resize bg-slate-800/60 hover:bg-blue-500/60 transition-colors" title="Arrastrar para ajustar" />
           <aside style={{ width: mensajesPanelWidth }} className="bg-slate-900 border-l border-slate-800 flex flex-col p-6 gap-6 overflow-y-auto custom-scrollbar shrink-0">
-            <PanelServicio />
+            <PanelServicio onActivarItem={activarItemListaCulto} />
           </aside>
         </div>
       ) : (
@@ -1321,6 +1402,43 @@ function Operador() {
             >
               <Sliders size={14} /> Estilos
             </button>
+            <div className="relative">
+              <button
+                onClick={() => { setShowAlertaPopover(!showAlertaPopover); if (!showAlertaPopover) setAlertaTextoInput(alertaEmergencia.texto); }}
+                title="Alerta de emergencia"
+                className={`p-2 rounded-lg border transition ${alertaEmergencia.visible ? 'bg-amber-500/20 border-amber-500/50 text-amber-300' : 'bg-slate-800/60 border-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'}`}
+              >
+                <Megaphone size={16} />
+              </button>
+              {showAlertaPopover && (
+                <div className="absolute right-0 top-12 z-50 w-72 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl p-3 space-y-2.5">
+                  <div className="text-xs font-bold text-slate-300 uppercase tracking-wider">Alerta de Emergencia</div>
+                  <input
+                    autoFocus
+                    type="text"
+                    value={alertaTextoInput}
+                    onChange={(e) => setAlertaTextoInput(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { setAlertaEmergencia({ visible: true, texto: alertaTextoInput }); setShowAlertaPopover(false); } else if (e.key === 'Escape') { setShowAlertaPopover(false); } }}
+                    placeholder="Escribe la alerta..."
+                    className="w-full bg-slate-800/50 border border-slate-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-amber-500"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => { setAlertaEmergencia({ visible: true, texto: alertaTextoInput }); setShowAlertaPopover(false); }}
+                      className="flex-1 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-bold transition"
+                    >
+                      Proyectar Alerta
+                    </button>
+                    <button
+                      onClick={() => { setAlertaEmergencia({ visible: false, texto: '' }); setAlertaTextoInput(''); setShowAlertaPopover(false); }}
+                      className="flex-1 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-xs font-bold transition"
+                    >
+                      Quitar
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
             <div className="font-mono text-xs text-slate-400 tabular-nums select-none">{reloj}</div>
             <button
               onClick={toggleText}
@@ -1739,14 +1857,25 @@ function Operador() {
                       <h1 className="text-base font-semibold text-white tracking-tight">{cancionSeleccionada?.titulo || 'Selecciona una canción'}</h1>
                       <p className="text-xs text-slate-400 mt-1">{cancionSeleccionada?.autor || 'Autor desconocido'}</p>
                     </div>
-                    {activeTab === 'canciones' && cancionSeleccionada && (
-                      <button
-                        onClick={() => handleEditClick(cancionSeleccionada)}
-                        className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs uppercase tracking-[0.24em] text-slate-200 hover:border-blue-500 hover:text-white transition"
-                      >
-                        <Pencil size={14} /> Editar letra
-                      </button>
-                    )}
+                    <div className="flex items-center gap-2 shrink-0">
+                      {((activeTab === 'canciones' && cancionSeleccionada) || activeTab === 'biblias') && (
+                        <button
+                          onClick={agregarSeleccionActualALista}
+                          title="Agregar a la lista de culto"
+                          className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs uppercase tracking-[0.18em] text-slate-200 hover:border-blue-500 hover:text-white transition"
+                        >
+                          <ListPlus size={14} /> Agregar a lista
+                        </button>
+                      )}
+                      {activeTab === 'canciones' && cancionSeleccionada && (
+                        <button
+                          onClick={() => handleEditClick(cancionSeleccionada)}
+                          className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs uppercase tracking-[0.24em] text-slate-200 hover:border-blue-500 hover:text-white transition"
+                        >
+                          <Pencil size={14} /> Editar letra
+                        </button>
+                      )}
+                    </div>
                   </div>
                   {(activeTab === 'canciones' ? selectedSongStanzas : currentChapterVerses).length > 0 ? (
                     (activeTab === 'canciones' ? selectedSongStanzas : currentChapterVerses).map((item, index) => {
@@ -1800,7 +1929,7 @@ function Operador() {
           {/* COLUMNA 3: CONTROL Y PROYECCIÓN */}
           <aside className="w-80 bg-slate-900 border-l border-slate-800 flex flex-col p-4 gap-4 overflow-y-auto custom-scrollbar">
 
-            <PanelServicio cancionSeleccionada={cancionSeleccionada} />
+            <PanelServicio cancionSeleccionada={cancionSeleccionada} onActivarItem={activarItemListaCulto} />
 
           </aside>
 
@@ -1882,8 +2011,8 @@ function Operador() {
   );
 }
 
-function PanelServicio({ cancionSeleccionada = null }) {
-  const { texto, titulo, fondo, isBlackout, showText, toggleText, setlist, addToSetlist, removeFromSetlist, enviarTexto } = useStore();
+function PanelServicio({ cancionSeleccionada = null, onActivarItem = null }) {
+  const { texto, titulo, fondo, isBlackout, showText, toggleText, listaCulto, quitarDeListaCulto, moverItemListaCulto, vaciarListaCulto } = useStore();
 
   return (
     <>
@@ -1906,51 +2035,53 @@ function PanelServicio({ cancionSeleccionada = null }) {
         </div>
       </div>
 
-      {/* Lista de Culto (Setlist) */}
+      {/* Lista de Culto (Setlist dinámico) */}
       <div className="bg-slate-800/20 rounded-3xl p-5 border border-slate-800 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-xs font-bold text-slate-200 uppercase flex items-center gap-2"><ListMusic size={14}/> Lista de Culto</h3>
-          <span className="text-[10px] text-slate-500 font-mono">{setlist.length} ITEMS</span>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] text-slate-500 font-mono">{listaCulto.length} ITEMS</span>
+            {listaCulto.length > 0 && (
+              <button onClick={vaciarListaCulto} className="text-[10px] uppercase tracking-wider text-red-400 hover:text-red-300 font-bold px-2 py-0.5 rounded border border-red-500/30 hover:bg-red-500/10 transition" title="Vaciar toda la lista">
+                Vaciar
+              </button>
+            )}
+          </div>
         </div>
-        <div className="space-y-2 max-h-40 overflow-y-auto pr-2 custom-scrollbar">
-          {setlist.length === 0 ? (
+        <div className="space-y-2 max-h-72 overflow-y-auto pr-1 custom-scrollbar">
+          {listaCulto.length === 0 ? (
             <div className="text-[11px] text-slate-600 italic text-center py-4">Sin elementos en lista</div>
           ) : (
-            setlist.map((item, i) => (
-              <div key={i} className="bg-slate-900/80 p-3 rounded-xl flex items-center justify-between gap-2">
-                <button
-                  onClick={() => {
-                    if (item.texto != null) {
-                      const tc = `${item.codigo || ''} ${item.titulo || ''} (Párr. ${item.numero})`.trim();
-                      enviarTexto(item.texto, tc);
-                    } else if (item.titulo) {
-                      enviarTexto(item.titulo, item.titulo);
-                    }
-                  }}
-                  className="truncate text-xs font-medium text-slate-300 text-left hover:text-white flex-1"
-                >
-                  {item.titulo}
-                </button>
-                <button onClick={() => removeFromSetlist(i)} className="text-slate-600 hover:text-red-400 shrink-0"><Trash2 size={14}/></button>
+            listaCulto.map((item, i) => (
+              <div key={item.id} className="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 hover:border-slate-700 transition">
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-bold text-slate-500 w-4 text-right shrink-0">{i + 1}</span>
+                  <button
+                    onClick={() => onActivarItem && onActivarItem(item)}
+                    className="flex-1 min-w-0 text-left"
+                    title="Cargar en el visor central"
+                  >
+                    <span className="block text-xs font-semibold text-slate-200 truncate">{item.titulo}</span>
+                    {item.subtitulo && <span className="block text-[10px] text-slate-500 truncate">{item.subtitulo}</span>}
+                  </button>
+                  <span className={`shrink-0 text-[9px] font-bold uppercase tracking-wide rounded px-1.5 py-0.5 ${tipoBadgeClassLista(item.tipo)}`}>{tipoLabelLista(item.tipo)}</span>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button onClick={() => moverItemListaCulto(item.id, -1)} disabled={i === 0} className="p-1 rounded text-slate-500 hover:text-white hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed" title="Subir"><ChevronUp size={14}/></button>
+                    <button onClick={() => moverItemListaCulto(item.id, 1)} disabled={i === listaCulto.length - 1} className="p-1 rounded text-slate-500 hover:text-white hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed" title="Bajar"><ChevronDown size={14}/></button>
+                    <button onClick={() => quitarDeListaCulto(item.id)} className="p-1 rounded text-slate-500 hover:text-red-400 hover:bg-red-500/10" title="Eliminar"><Trash2 size={14}/></button>
+                  </div>
+                </div>
               </div>
             ))
           )}
         </div>
-        {cancionSeleccionada && (
-          <button 
-            onClick={() => addToSetlist(cancionSeleccionada)}
-            className="w-full py-2 bg-blue-600/10 text-blue-400 border border-blue-600/20 rounded-xl text-[11px] font-bold uppercase hover:bg-blue-600 hover:text-white transition-all"
-          >
-            Agregar Selección
-          </button>
-        )}
       </div>
     </>
   );
 }
 
 function Proyector() {
-  const { texto, titulo, fondo, isBlackout, showText, fuente, negrita, autoSize, mayusculas, colorTexto, colorSombra, paddingSuperior, paddingLateral, strokeWidth, strokeColor, alineacionVertical } = useStore();
+  const { texto, titulo, fondo, isBlackout, showText, fuente, negrita, autoSize, mayusculas, colorTexto, colorSombra, paddingSuperior, paddingLateral, strokeWidth, strokeColor, alineacionVertical, alertaEmergencia } = useStore();
   const containerRef = useRef(null);
   const blockRef = useRef(null);
   const textRef = useRef(null);
@@ -1980,6 +2111,7 @@ function Proyector() {
           strokeWidth: data.strokeWidth,
           strokeColor: data.strokeColor,
           alineacionVertical: data.alineacionVertical,
+          alertaEmergencia: data.alertaEmergencia,
         });
       }
     });
@@ -2022,42 +2154,52 @@ function Proyector() {
     };
   }, [texto, titulo, showText, autoSize, paddingSuperior, paddingLateral]);
 
-  if (isBlackout) return <div className="h-screen bg-black" />;
   const fontSizePx = autoSize ? fontSize : 80;
   const alignItems = alineacionVertical === 'top' ? 'flex-start' : alineacionVertical === 'bottom' ? 'flex-end' : 'center';
   return (
-    <div
-      ref={containerRef}
-      className="h-screen w-screen overflow-hidden flex justify-center transition-all duration-700 proyector-fondo"
-      style={{ background: fondo, color: colorTexto, alignItems }}
-    >
-      {showText && (
+    <>
+      {isBlackout ? (
+        <div className="h-screen w-screen bg-black" />
+      ) : (
         <div
-          ref={blockRef}
-          className="w-full text-center break-words"
-          style={{ padding: `${paddingSuperior}vh ${paddingLateral}vw`, fontFamily: fuente, color: colorTexto }}
+          ref={containerRef}
+          className="h-screen w-screen overflow-hidden flex justify-center transition-all duration-700 proyector-fondo"
+          style={{ background: fondo, color: colorTexto, alignItems }}
         >
-          {titulo && (
-            <h2 className={`text-[3.5vh] font-medium opacity-70 mb-[2vh] tracking-[0.2em] break-words ${mayusculas ? 'uppercase' : ''}`}>
-              {titulo}
-            </h2>
+          {showText && (
+            <div
+              ref={blockRef}
+              className="w-full text-center break-words"
+              style={{ padding: `${paddingSuperior}vh ${paddingLateral}vw`, fontFamily: fuente, color: colorTexto }}
+            >
+              {titulo && (
+                <h2 className={`text-[3.5vh] font-medium opacity-70 mb-[2vh] tracking-[0.2em] break-words ${mayusculas ? 'uppercase' : ''}`}>
+                  {titulo}
+                </h2>
+              )}
+              <h1
+                ref={textRef}
+                style={{
+                  fontSize: fontSizePx + 'px',
+                  lineHeight: 1.15,
+                  fontWeight: negrita ? 900 : 700,
+                  textShadow: `0 4px 16px ${colorSombra}, 0 0 40px ${colorSombra}`,
+                  WebkitTextStroke: strokeWidth > 0 ? `${strokeWidth}px ${strokeColor}` : undefined,
+                }}
+                className={`tracking-tight whitespace-pre-wrap break-words ${mayusculas ? 'uppercase' : ''}`}
+              >
+                {texto}
+              </h1>
+            </div>
           )}
-          <h1
-            ref={textRef}
-            style={{
-              fontSize: fontSizePx + 'px',
-              lineHeight: 1.15,
-              fontWeight: negrita ? 900 : 700,
-              textShadow: `0 4px 16px ${colorSombra}, 0 0 40px ${colorSombra}`,
-              WebkitTextStroke: strokeWidth > 0 ? `${strokeWidth}px ${strokeColor}` : undefined,
-            }}
-            className={`tracking-tight whitespace-pre-wrap break-words ${mayusculas ? 'uppercase' : ''}`}
-          >
-            {texto}
-          </h1>
         </div>
       )}
-    </div>
+      {alertaEmergencia.visible && alertaEmergencia.texto && (
+        <div className="fixed bottom-4 left-6 right-6 z-50 bg-amber-950/80 border border-amber-500/50 text-amber-200 text-lg font-medium px-6 py-2.5 rounded-lg shadow-2xl text-center break-words">
+          {alertaEmergencia.texto}
+        </div>
+      )}
+    </>
   );
 }
 

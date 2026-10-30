@@ -44,7 +44,7 @@ function obtenerFragmentos(texto, max = 300) {
 
 export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
   const enviarTexto = useStore((s) => s.enviarTexto);
-  const addToSetlist = useStore((s) => s.addToSetlist);
+  const agregarAListaCulto = useStore((s) => s.agregarAListaCulto);
   const api = window.electronAPI?.mensajes;
 
   const [termino, setTermino] = useState('');
@@ -338,7 +338,7 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
                     <span className="text-xs text-slate-500 font-bold pt-1 w-8 text-right shrink-0">{s.etiqueta}</span>
                     <p className="flex-1 text-sm leading-relaxed text-slate-200">{s.texto}</p>
                     <button
-                      onClick={() => addToSetlist({ codigo: abierto.mensaje?.codigo || '', titulo: abierto.mensaje?.titulo || '', numero: s.etiqueta, texto: s.texto })}
+                      onClick={() => agregarAListaCulto({ tipo: 'mensaje', titulo: abierto.mensaje?.titulo || '(sin título)', subtitulo: `Párr. ${s.etiqueta}`, data: { texto: s.texto, tituloProyectado: `${abierto.mensaje?.codigo || ''} ${abierto.mensaje?.titulo || ''} (Párr. ${s.etiqueta})`.trim() } })}
                       className="shrink-0 p-1.5 rounded-lg text-slate-500 hover:text-blue-400 hover:bg-slate-800 transition"
                       title="Agregar a la lista de culto"
                     >

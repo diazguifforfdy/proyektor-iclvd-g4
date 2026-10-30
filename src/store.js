@@ -40,7 +40,29 @@ export const useStore = create((set) => ({
   toggleBlackout: () => set((state) => ({ isBlackout: !state.isBlackout })),
   toggleText: () => set((state) => ({ showText: !state.showText })),
 
-  setlist: [],
-  addToSetlist: (item) => set((state) => ({ setlist: [...state.setlist, item] })),
-  removeFromSetlist: (index) => set((state) => ({ setlist: state.setlist.filter((_, i) => i !== index) })),
+  // Lista de Culto dinámica (setlist)
+  listaCulto: [],
+  agregarAListaCulto: (item) => set((state) => ({
+    listaCulto: [...state.listaCulto, { ...item, id: item.id || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` }],
+  })),
+  quitarDeListaCulto: (id) => set((state) => ({ listaCulto: state.listaCulto.filter((it) => it.id !== id) })),
+  moverItemListaCulto: (id, direccion) => set((state) => {
+    const idx = state.listaCulto.findIndex((it) => it.id === id);
+    if (idx === -1) return {};
+    const nuevoIdx = idx + direccion;
+    if (nuevoIdx < 0 || nuevoIdx >= state.listaCulto.length) return {};
+    const lista = [...state.listaCulto];
+    const [item] = lista.splice(idx, 1);
+    lista.splice(nuevoIdx, 0, item);
+    return { listaCulto: lista };
+  }),
+  vaciarListaCulto: () => set({ listaCulto: [] }),
+
+  // Alerta de emergencia (ticker en vivo sobre el proyector)
+  alertaEmergencia: { visible: false, texto: '' },
+  setAlertaEmergencia: (alerta) => set((state) => ({
+    alertaEmergencia: typeof alerta === 'function'
+      ? { ...state.alertaEmergencia, ...alerta(state.alertaEmergencia) }
+      : { ...state.alertaEmergencia, ...alerta },
+  })),
 }));
