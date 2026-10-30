@@ -11,9 +11,13 @@ dist-electron/
 # Backups
 *.backup.json
 
-# Base de datos local
+# Datos generados / pesados (no se versionan)
 data/mensajes.db
+data/mensajes.json
 
 # Archivos temporales de SQLite
 *.db-shm
 *.db-wal
+
+# Artefactos de runtime
+.dev_port
