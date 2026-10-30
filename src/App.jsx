@@ -435,10 +435,15 @@ function Operador() {
   const [searchBiblia, setSearchBiblia] = useState('');
   const [imageSearchTerm, setImageSearchTerm] = useState('');
   const [showSettings, setShowSettings] = useState(false);
-  // Reloj de cabina en tiempo real (formato HH:MM:SS)
-  const [reloj, setReloj] = useState(() => new Date().toLocaleTimeString('es-ES', { hour12: false }));
+  // Reloj de cabina en tiempo real (formato estricto HH:MM:SS, 24h)
+  const formatearReloj = () => {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  };
+  const [reloj, setReloj] = useState(formatearReloj);
   useEffect(() => {
-    const id = setInterval(() => setReloj(new Date().toLocaleTimeString('es-ES', { hour12: false })), 1000);
+    const id = setInterval(() => setReloj(formatearReloj()), 1000);
     return () => clearInterval(id);
   }, []);
   const [mensajesListWidth, onMensajesListResize] = useDragResize(400, 320);
