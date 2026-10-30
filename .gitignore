@@ -11,6 +11,9 @@ dist-electron/
 # Backups
 *.backup.json
 
+# Datos crudos / pesados (no se versionan)
+raw/
+
 # Datos generados / pesados (no se versionan)
 data/mensajes.db
 data/mensajes.json
