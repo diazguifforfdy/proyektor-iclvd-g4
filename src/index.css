@@ -1,0 +1,138 @@
+@import "tailwindcss";
+
+/* Fuentes y estilos base */
+:root {
+  font-family: 'Segoe UI', 'Montserrat', 'Inter', system-ui, sans-serif;
+  background-color: #020617;
+  color: white;
+}
+
+/* Fondo del proyector y la previsualización: imagen única, centrada y sin mosaico */
+.proyector-fondo,
+.preview-fondo {
+  background-repeat: no-repeat !important;
+  background-position: center center !important;
+  background-size: contain !important;
+}
+
+/* Sombra cinemática de alta profundidad para el proyector */
+.text-shadow-cinematic {
+  text-shadow:
+    0 10px 20px rgba(0, 0, 0, 0.9),
+    0 5px 40px rgba(0, 0, 0, 0.7),
+    0 0 100px rgba(0, 0, 0, 0.4);
+  font-family: 'Montserrat', sans-serif;
+}
+
+/* Efecto Glassmorphism */
+.glass-card {
+  background: rgba(15, 23, 42, 0.4);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+/* Scrollbar personalizada estilo Premium */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(71, 85, 105, 0.6);
+  border-radius: 10px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  transition: all 0.3s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(59, 130, 246, 0.8);
+  background-clip: padding-box;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 8px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(71, 85, 105, 0.5);
+  border-radius: 10px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(59, 130, 246, 0.8);
+  background-clip: padding-box;
+}
+
+/* Animaciones personalizadas */
+@keyframes slideInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes slideInUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeInScale {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Clases para animaciones */
+.animate-slide-in-left {
+  animation: slideInLeft 0.3s ease-out;
+}
+
+.animate-slide-in-up {
+  animation: slideInUp 0.3s ease-out;
+}
+
+.animate-fade-in-scale {
+  animation: fadeInScale 0.3s ease-out;
+}
+
+/* Transiciones suaves globales */
+button, input, select, [role="button"] {
+  transition: all 0.2s ease;
+}
+
+/* Efecto de focus mejorado */
+input:focus,
+select:focus {
+  outline: none;
+}
+
+/* Mejora visual para disabled state */
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

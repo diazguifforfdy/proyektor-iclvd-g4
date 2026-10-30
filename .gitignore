@@ -1,0 +1,19 @@
+# Dependencias
+node_modules/
+
+# Builds
+dist/
+dist-electron/
+
+# Variables de entorno
+.env*
+
+# Backups
+*.backup.json
+
+# Base de datos local
+data/mensajes.db
+
+# Archivos temporales de SQLite
+*.db-shm
+*.db-wal

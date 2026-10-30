@@ -1,0 +1,583 @@
+const { app, BrowserWindow, screen, ipcMain, dialog, protocol, utilityProcess } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+let mainWindow;
+let projectorWindow;
+let lastProjectorState = null;
+
+// Registra un esquema seguro para servir las imágenes locales al renderer.
+// Debe ejecutarse antes de app.whenReady().
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'iclvd-img', privileges: { standard: true, secure: true, supportFetchAPI: true } }
+]);
+
+// Sirve archivos de assets/images/ vía iclvd-img://local/<archivo>
+function registerImageProtocol() {
+  protocol.handle('iclvd-img', (request) => {
+    try {
+      const url = new URL(request.url);
+      const filename = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+      // Evita path traversal (../)
+      const safe = path.normalize(filename).replace(/^(\.\.(\/|\\|$))+/, '');
+      const full = path.join(imagesDir, safe);
+      if (!full.startsWith(imagesDir)) {
+        return new Response('Forbidden', { status: 403 });
+      }
+      const data = fs.readFileSync(full);
+      const ext = path.extname(full).toLowerCase();
+      const mime = {
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.gif': 'image/gif',
+        '.webp': 'image/webp',
+        '.svg': 'image/svg+xml',
+        '.bmp': 'image/bmp',
+      }[ext] || 'application/octet-stream';
+      return new Response(data, { headers: { 'Content-Type': mime } });
+    } catch (err) {
+      return new Response('Not found', { status: 404 });
+    }
+  });
+}
+
+function createWindows() {
+  // Detectamos las pantallas conectadas
+  const displays = screen.getAllDisplays();
+  
+  // Intentamos encontrar una pantalla que no sea la principal (el proyector)
+  const externalDisplay = displays.find((display) => {
+    return display.bounds.x !== 0 || display.bounds.y !== 0;
+  });
+
+  // 1. VENTANA DEL OPERADOR (La que tú controlas)
+  mainWindow = new BrowserWindow({
+    width: 1200,
+    height: 800,
+    title: "Panel del Operador - ICLVD",
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      preload: path.join(__dirname, 'preload.js'),
+    },
+  });
+
+  // Carga la URL de desarrollo de Vite
+  const devUrl = 'http://127.0.0.1:5173';
+  const distIndex = path.join(__dirname, 'dist', 'index.html');
+
+  // Try to load dev server, retry a few times, then fallback to built dist
+  async function tryLoadURL(win, url, attempts = 5, delayMs = 800) {
+    for (let i = 0; i < attempts; i++) {
+      try {
+        await win.loadURL(url);
+        return true;
+      } catch (err) {
+        console.warn(`Load attempt ${i + 1} failed:`, err?.message || err);
+        // small delay before retry
+        await new Promise(res => setTimeout(res, delayMs));
+      }
+    }
+    return false;
+  }
+
+  // Try dev server across a range of ports (useful if dev script picks next free port)
+  async function tryLoadDevRange(win, startPort = 5173, endPort = 5199, attemptsPerPort = 3, delayMs = 600) {
+    for (let p = startPort; p <= endPort; p++) {
+      const url = `http://127.0.0.1:${p}`;
+      try {
+        const ok = await tryLoadURL(win, url, attemptsPerPort, delayMs);
+        if (ok) return true;
+      } catch (e) {
+        // continue to next port
+      }
+    }
+    return false;
+  }
+
+  (async () => {
+    // Prefer explicit port written by start-dev.js (if present)
+    const devPortFile = path.join(__dirname, '.dev_port');
+    let ok = false;
+    if (fs.existsSync(devPortFile)) {
+      try {
+        const content = fs.readFileSync(devPortFile, 'utf8').trim();
+        const p = Number(content);
+        if (!Number.isNaN(p)) {
+          ok = await tryLoadURL(mainWindow, `http://127.0.0.1:${p}`, 5, 700);
+        }
+      } catch (e) {
+        // ignore and fall back to range probe
+      }
+    }
+    if (!ok) {
+      ok = await tryLoadDevRange(mainWindow, 5173, 5199, 4, 700);
+    }
+    if (!ok) {
+      if (fs.existsSync(distIndex)) {
+        mainWindow.loadFile(distIndex);
+      } else {
+        // If no dist, show a friendly error page
+        mainWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<h2>Dev server no disponible y no se encontró build.</h2><p>Ejecuta <code>npm run dev</code> o construye la app.</p>'));
+      }
+    }
+  })();
+  mainWindow.webContents?.on('dom-ready', async () => {
+    try {
+      const bodyText = await mainWindow.webContents.executeJavaScript('document.body.innerText.slice(0,400)');
+      const childCount = await mainWindow.webContents.executeJavaScript('document.body.children.length');
+      console.log('[renderer dom-ready] body length', (bodyText || '').length, 'children', childCount);
+      console.log('[renderer dom-ready] body preview:', bodyText);
+
+      // Additional DOM layout check: compute bounding rects for left aside and middle section and detect overlap
+      try {
+        const layoutInfo = await mainWindow.webContents.executeJavaScript(`(() => {
+          const left = document.querySelector('aside');
+          const middle = document.querySelector('section');
+          function rect(el){ if(!el) return null; const r = el.getBoundingClientRect(); return {x:r.x,y:r.y,w:r.width,h:r.height,left:r.left,top:r.top,right:r.right,bottom:r.bottom}; }
+          const lr = rect(left);
+          const mr = rect(middle);
+          const overlaps = lr && mr ? !(lr.right <= mr.left || lr.left >= mr.right || lr.bottom <= mr.top || lr.top >= mr.bottom) : false;
+          return { left: lr, middle: mr, overlaps };
+        })()`);
+        console.log('[renderer layout] overlap check:', layoutInfo && layoutInfo.overlaps ? 'OVERLAP_DETECTED' : 'no-overlap', layoutInfo);
+      } catch (e) {
+        console.error('Error computing layout info:', e);
+      }
+    } catch (e) {
+      console.error('Error reading renderer DOM:', e);
+    }
+  });
+  // Forward renderer console logs to main process for easier debugging
+  mainWindow.webContents?.on('console-message', (event, level, message, line, sourceId) => {
+    console.log(`[renderer console] [level ${level}] ${message} (${sourceId}:${line})`);
+  });
+  mainWindow.webContents?.on('did-fail-load', (e, errorCode, errorDescription, validatedURL) => {
+    console.error('[renderer] did-fail-load', errorCode, errorDescription, validatedURL);
+  });
+  mainWindow.webContents?.on('crashed', () => {
+    console.error('[renderer] crashed');
+  });
+  
+  // Abre las herramientas de desarrollo para depurar el "blanco"
+  // mainWindow.webContents.openDevTools();
+
+  // 2. VENTANA DEL PROYECTOR (La que ve el público)
+  // Only create the projector window if there's an external display or env forces it
+  if (externalDisplay || process.env.FORCE_PROJECTOR === '1') {
+    projectorWindow = new BrowserWindow({
+      width: 800,
+      height: 600,
+      title: "Proyector - ICLVD",
+      autoHideMenuBar: true, // Oculta el menú para que se vea limpio
+      webPreferences: {
+        nodeIntegration: false,
+        contextIsolation: true,
+        preload: path.join(__dirname, 'preload.js'),
+      },
+    });
+
+    // Si hay un monitor secundario, movemos la ventana allí automáticamente
+    if (externalDisplay) {
+      projectorWindow.setBounds({
+        x: externalDisplay.bounds.x,
+        y: externalDisplay.bounds.y,
+        width: externalDisplay.bounds.width,
+        height: externalDisplay.bounds.height
+      });
+      projectorWindow.setFullScreen(true);
+    }
+
+    // Carga la ruta específica del proyector usando el Hash del router
+    (async () => {
+      // Try .dev_port first, then probe range
+      let ok = false;
+      const devPortFile = path.join(__dirname, '.dev_port');
+      if (fs.existsSync(devPortFile)) {
+        try {
+          const content = fs.readFileSync(devPortFile, 'utf8').trim();
+          const p = Number(content);
+          if (!Number.isNaN(p)) {
+            const projUrl = `http://127.0.0.1:${p}/#/projector`;
+            ok = await tryLoadURL(projectorWindow, projUrl, 3, 700);
+          }
+        } catch (e) {}
+      }
+      if (!ok) {
+        for (let p = 5173; p <= 5199; p++) {
+          const projUrl = `http://127.0.0.1:${p}/#/projector`;
+          const ok2 = await tryLoadURL(projectorWindow, projUrl, 3, 700);
+          if (ok2) { ok = true; break; }
+        }
+      }
+      if (!ok) {
+        const projDist = path.join(__dirname, 'dist', 'index.html');
+        if (fs.existsSync(projDist)) {
+          projectorWindow.loadFile(projDist, { hash: '/projector' });
+        } else {
+          projectorWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<h2>Proyector: Dev server no disponible.</h2>'));
+        }
+      }
+    })();
+
+    projectorWindow.webContents?.on('console-message', (event, level, message, line, sourceId) => {
+      console.log(`[projector console] [level ${level}] ${message} (${sourceId}:${line})`);
+    });
+    projectorWindow.webContents?.on('did-fail-load', (e, errorCode, errorDescription, validatedURL) => {
+      console.error('[projector] did-fail-load', errorCode, errorDescription, validatedURL);
+    });
+
+    // Reenvía el último estado conocido cuando el proyector termine de cargar
+    projectorWindow.webContents?.on('did-finish-load', () => {
+      if (lastProjectorState) {
+        projectorWindow.webContents.send('sync-projector', lastProjectorState);
+      }
+    });
+  }
+  if (projectorWindow) projectorWindow.webContents?.on('dom-ready', async () => {
+    try {
+      const bodyText = await projectorWindow.webContents.executeJavaScript('document.body.innerText.slice(0,400)');
+      const childCount = await projectorWindow.webContents.executeJavaScript('document.body.children.length');
+      console.log('[projector dom-ready] body length', (bodyText || '').length, 'children', childCount);
+      console.log('[projector dom-ready] body preview:', bodyText);
+    } catch (e) {
+      console.error('Error reading projector DOM:', e);
+    }
+  });
+
+  // También puedes abrir herramientas aquí si es necesario
+  // projectorWindow.webContents.openDevTools();
+
+  // Si cierras la ventana del operador, se cierra toda la aplicación
+  mainWindow.on('closed', () => {
+    app.quit();
+  });
+
+  // Ensure operator window is focused and visible
+  mainWindow.on('ready-to-show', () => {
+    try { mainWindow.show(); mainWindow.focus(); } catch (e) {}
+  });
+}
+
+// --- Imagenes: carpeta y handlers IPC ---
+const imagesDir = path.join(__dirname, 'assets', 'images');
+const metadataFile = path.join(imagesDir, 'images.json');
+const songsDir = path.join(__dirname, 'assets', 'songs');
+const songsFile = path.join(songsDir, 'songs.json');
+
+function ensureAppDirs() {
+  try {
+    fs.mkdirSync(imagesDir, { recursive: true });
+    if (!fs.existsSync(metadataFile)) {
+      fs.writeFileSync(metadataFile, JSON.stringify([]));
+    }
+    fs.mkdirSync(songsDir, { recursive: true });
+    if (!fs.existsSync(songsFile)) {
+      fs.writeFileSync(songsFile, JSON.stringify([]));
+    }
+  } catch (err) {
+    console.error('Error creando carpeta de imágenes:', err);
+  }
+}
+
+ensureAppDirs();
+
+// --- Proyector: retransmite el estado del operador a la ventana del proyector ---
+ipcMain.on('update-projector', (_event, data) => {
+  lastProjectorState = data;
+  if (projectorWindow && !projectorWindow.isDestroyed()) {
+    projectorWindow.webContents.send('sync-projector', data);
+  }
+});
+
+ipcMain.handle('images/open-dialog', async () => {
+  const res = await dialog.showOpenDialog({
+    properties: ['openFile', 'multiSelections'],
+    filters: [
+      { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'] }
+    ]
+  });
+
+  if (res.canceled || !res.filePaths.length) return [];
+
+  const added = [];
+  const metadata = JSON.parse(fs.readFileSync(metadataFile, 'utf8')) || [];
+
+  for (const fp of res.filePaths) {
+    try {
+      const base = path.basename(fp);
+      const unique = `${Date.now()}-${base}`;
+      const dest = path.join(imagesDir, unique);
+      fs.copyFileSync(fp, dest);
+      const entry = { filename: unique, path: dest, category: 'Uncategorized', tags: [] };
+      metadata.unshift(entry);
+      added.push(entry);
+    } catch (err) {
+      console.error('Error copiando archivo', fp, err);
+    }
+  }
+
+  fs.writeFileSync(metadataFile, JSON.stringify(metadata, null, 2));
+  return metadata;
+});
+
+ipcMain.handle('images/list', async () => {
+  try {
+    const metadata = JSON.parse(fs.readFileSync(metadataFile, 'utf8')) || [];
+    return metadata;
+  } catch (err) {
+    return [];
+  }
+});
+
+ipcMain.handle('images/update-metadata', async (event, metadata) => {
+  try {
+    fs.writeFileSync(metadataFile, JSON.stringify(metadata, null, 2));
+    return { ok: true };
+  } catch (err) {
+    console.error('Error guardando metadata', err);
+    return { ok: false, error: String(err) };
+  }
+});
+
+ipcMain.handle('images/delete', async (event, filename) => {
+  try {
+    const metadata = JSON.parse(fs.readFileSync(metadataFile, 'utf8')) || [];
+    const entry = metadata.find((m) => m.filename === filename);
+    if (entry?.path && fs.existsSync(entry.path)) {
+      try { fs.unlinkSync(entry.path); } catch (err) {
+        console.warn('No se pudo borrar el archivo del disco', entry.path, err);
+      }
+    }
+    const next = metadata.filter((m) => m.filename !== filename);
+    fs.writeFileSync(metadataFile, JSON.stringify(next, null, 2));
+    return next;
+  } catch (err) {
+    console.error('Error eliminando imagen', err);
+    return null;
+  }
+});
+
+// Simple stub to support external AI image generation endpoints.
+// Configure IMAGE_API_URL and IMAGE_API_KEY in environment or modify to your provider.
+ipcMain.handle('images/generate', async (event, { prompt, category }) => {
+  const apiUrl = process.env.IMAGE_API_URL || null;
+  const apiKey = process.env.IMAGE_API_KEY || null;
+  if (!apiUrl) return { error: 'no_api_configured' };
+
+  try {
+    // Use global fetch (Node 18+) to call the endpoint
+    const resp = await fetch(apiUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {})
+      },
+      body: JSON.stringify({ prompt })
+    });
+
+    if (!resp.ok) {
+      const text = await resp.text();
+      return { error: 'api_error', detail: text };
+    }
+
+    const result = await resp.json();
+    // Expect result.image as data URL or base64
+    let imageData = result.image || result.data || null;
+    if (!imageData) return { error: 'no_image_returned' };
+
+    // If data URL, strip prefix
+    let base64;
+    if (imageData.startsWith('data:')) {
+      base64 = imageData.split(',')[1];
+    } else {
+      base64 = imageData; // assume pure base64
+    }
+
+    const buffer = Buffer.from(base64, 'base64');
+    const filename = `${Date.now()}-ai.png`;
+    const dest = path.join(imagesDir, filename);
+    fs.writeFileSync(dest, buffer);
+
+    const metadata = JSON.parse(fs.readFileSync(metadataFile, 'utf8')) || [];
+    const entry = { filename, path: dest, category: category || 'AI', tags: [prompt] };
+    metadata.unshift(entry);
+    fs.writeFileSync(metadataFile, JSON.stringify(metadata, null, 2));
+    return { ok: true, entry };
+  } catch (err) {
+    console.error('Error generando imagen', err);
+    return { error: String(err) };
+  }
+});
+
+// --- Canciones: handlers IPC ---
+ipcMain.handle('songs/list', async () => {
+  try {
+    const data = fs.readFileSync(songsFile, 'utf8');
+    const parsed = JSON.parse(data);
+
+    if (Array.isArray(parsed)) {
+      return { songs: parsed, songbooks: [], deleted: [], hidden: [] };
+    }
+
+    if (parsed && typeof parsed === 'object') {
+      return {
+        songs: Array.isArray(parsed.songs) ? parsed.songs : [],
+        songbooks: Array.isArray(parsed.songbooks) ? parsed.songbooks : [],
+        deleted: Array.isArray(parsed.deleted) ? parsed.deleted : [],
+        hidden: Array.isArray(parsed.hidden) ? parsed.hidden : []
+      };
+    }
+
+    return { songs: [], songbooks: [], deleted: [], hidden: [] };
+  } catch (err) {
+    return { songs: [], songbooks: [], deleted: [], hidden: [] };
+  }
+});
+
+ipcMain.handle('songs/save', async (event, payload) => {
+  try {
+    const normalized = { songs: [], songbooks: [], deleted: [], hidden: [] };
+    if (Array.isArray(payload)) {
+      normalized.songs = payload;
+    } else if (payload && typeof payload === 'object') {
+      normalized.songs = Array.isArray(payload.songs) ? payload.songs : [];
+      normalized.songbooks = Array.isArray(payload.songbooks) ? payload.songbooks : [];
+      normalized.deleted = Array.isArray(payload.deleted) ? payload.deleted : [];
+      normalized.hidden = Array.isArray(payload.hidden) ? payload.hidden : [];
+    }
+
+    fs.writeFileSync(songsFile, JSON.stringify(normalized, null, 2));
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  }
+});
+
+// --- Mensajes: consultas SQLite en un proceso worker aislado (utilityProcess) ---
+// Si better-sqlite3/SQLite falla de forma nativa, el worker muere pero la ventana
+// principal sigue abierta y el renderer recibe un error controlado.
+let mensajesWorker = null;
+let mensajesWorkerReady = false;
+let mensajesRequestId = 0;
+const mensajesPending = new Map();
+
+function unwrapMessage(m) {
+  if (m && typeof m === 'object' && 'data' in m && !('type' in m)) return m.data;
+  return m;
+}
+
+function startMensajesWorker() {
+  if (mensajesWorker && mensajesWorkerReady) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    let worker;
+    try {
+      worker = utilityProcess.fork(path.join(__dirname, 'mensajes-worker.js'), [], {
+        serviceName: 'mensajes-worker',
+        stdio: 'inherit'
+      });
+    } catch (err) {
+      return reject(err);
+    }
+    mensajesWorker = worker;
+
+    const rejectAll = (err) => {
+      mensajesWorkerReady = false;
+      mensajesPending.forEach((p) => p.reject(err));
+      mensajesPending.clear();
+    };
+
+    worker.on('exit', (code) => {
+      console.error('[mensajes-worker] terminó con código', code);
+      if (mensajesWorker === worker) mensajesWorker = null;
+      rejectAll(new Error('El proceso de mensajes terminó inesperadamente (código ' + code + '). Reintenta.'));
+    });
+
+    worker.on('message', (raw) => {
+      const msg = unwrapMessage(raw);
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'ready') {
+        if (msg.error) {
+          reject(new Error(msg.error));
+        } else {
+          mensajesWorkerReady = true;
+          resolve();
+        }
+      } else if (msg.type === 'result') {
+        const pending = mensajesPending.get(msg.id);
+        if (pending) {
+          mensajesPending.delete(msg.id);
+          if (msg.ok) pending.resolve(msg.data);
+          else pending.reject(new Error(msg.error || 'Error en la consulta de mensajes.'));
+        }
+      }
+    });
+
+    setTimeout(() => {
+      if (!mensajesWorkerReady) {
+        if (mensajesWorker === worker) mensajesWorker = null;
+        rejectAll(new Error('El proceso de mensajes no inició a tiempo.'));
+        reject(new Error('El proceso de mensajes no inició a tiempo.'));
+      }
+    }, 5000);
+  });
+}
+
+async function consultarMensajes(op, payload) {
+  await startMensajesWorker();
+  if (!mensajesWorker || !mensajesWorkerReady) {
+    throw new Error('El proceso de mensajes no está disponible.');
+  }
+  const id = ++mensajesRequestId;
+  return new Promise((resolve, reject) => {
+    mensajesPending.set(id, { resolve, reject });
+    mensajesWorker.postMessage({ type: 'request', id, op, payload });
+    setTimeout(() => {
+      if (mensajesPending.has(id)) {
+        mensajesPending.delete(id);
+        reject(new Error('Tiempo de espera agotado en la consulta de mensajes.'));
+      }
+    }, 15000);
+  });
+}
+
+ipcMain.handle('mensajes:buscar', async (event, termino) => {
+  try {
+    const t = String(termino || '').trim();
+    if (!t) return [];
+    return await consultarMensajes('buscar', t);
+  } catch (err) {
+    console.error('mensajes:buscar error:', err);
+    return { error: err.message || String(err) };
+  }
+});
+
+ipcMain.handle('mensajes:contenido', async (event, mensajeId) => {
+  try {
+    return await consultarMensajes('contenido', mensajeId);
+  } catch (err) {
+    console.error('mensajes:contenido error:', err);
+    return { error: err.message || String(err) };
+  }
+});
+
+ipcMain.handle('mensajes:lista', async (event, anio) => {
+  try {
+    return await consultarMensajes('lista', anio);
+  } catch (err) {
+    console.error('mensajes:lista error:', err);
+    return { error: err.message || String(err) };
+  }
+});
+
+app.whenReady().then(() => {
+  registerImageProtocol();
+  createWindows();
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});

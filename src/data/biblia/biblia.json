@@ -1,0 +1,51 @@
+[
+  {
+    "book": "Génesis",
+    "chapters": [
+      {
+        "chapter": 1,
+        "verses": [
+          "En el principio creó Dios los cielos y la tierra.",
+          "Y la tierra estaba desordenada y vacía, y las tinieblas estaban sobre la faz del abismo, y el Espíritu de Dios se movía sobre la faz de las aguas.",
+          "Y dijo Dios: Sea la luz; y fue la luz.",
+          "Y vio Dios que la luz era buena; y separó Dios la luz de las tinieblas.",
+          "Y llamó Dios a la luz Día, y a las tinieblas llamó Noche. Y fue la tarde y la mañana un día."
+        ]
+      },
+      {
+        "chapter": 2,
+        "verses": [
+          "Fueron, pues, acabados los cielos y la tierra, y todo el ejército de ellos.",
+          "Y acabó Dios en el día séptimo la obra que hizo; y reposó el día séptimo de toda la obra que hizo.",
+          "Y bendijo Dios al día séptimo, y lo santificó, porque en él reposó de toda la obra que había hecho en la creación.",
+          "Estos son los orígenes de los cielos y de la tierra cuando fueron creados, el día que Jehová Dios hizo la tierra y los cielos,"
+        ]
+      }
+    ]
+  },
+  {
+    "book": "Juan",
+    "chapters": [
+      {
+        "chapter": 1,
+        "verses": [
+          "En el principio era el Verbo, y el Verbo era con Dios, y el Verbo era Dios.",
+          "Este era en el principio con Dios.",
+          "Todas las cosas por él fueron hechas, y sin él nada de lo que ha sido hecho, fue hecho.",
+          "En él estaba la vida, y la vida era la luz de los hombres.",
+          "La luz en las tinieblas resplandece, y las tinieblas no prevalecieron contra ella."
+        ]
+      },
+      {
+        "chapter": 3,
+        "verses": [
+          "Había un hombre de los fariseos que se llamaba Nicodemo, un principal entre los judíos.",
+          "Este vino a Jesús de noche, y le dijo: Rabí, sabemos que has venido de Dios como maestro; porque nadie puede hacer estas señales que tú haces, si no está Dios con él.",
+          "Respondió Jesús y le dijo: De cierto, de cierto te digo, que el que no naciere de nuevo, no puede ver el reino de Dios.",
+          "Nicodemo le dijo: ¿Cómo puede un hombre nacer siendo viejo? ¿Puede acaso entrar por segunda vez en el vientre de su madre, y nacer?",
+          "Respondió Jesús: De cierto, de cierto te digo, que el que no naciere de agua y del Espíritu, no puede entrar en el reino de Dios."
+        ]
+      }
+    ]
+  }
+]

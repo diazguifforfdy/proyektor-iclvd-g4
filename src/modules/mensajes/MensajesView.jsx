@@ -1,0 +1,369 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { useStore } from '../../store';
+import { Search, X, FileText, BookMarked, ListPlus } from 'lucide-react';
+
+const ANIOS = Array.from({ length: 1965 - 1947 + 1 }, (_, i) => 1947 + i);
+
+// Renderiza un fragmento FTS5 donde los términos coincidentes vienen entre [[ y ]]
+function HighlightedSnippet({ text }) {
+  const parts = String(text || '').split(/(\[\[|\]\])/);
+  let on = false;
+  return (
+    <>
+      {parts.map((p, i) => {
+        if (p === '[[') { on = true; return null; }
+        if (p === ']]') { on = false; return null; }
+        return on
+          ? <mark key={i} className="bg-yellow-400/30 text-yellow-100 rounded px-0.5">{p}</mark>
+          : <span key={i}>{p}</span>;
+      })}
+    </>
+  );
+}
+
+// Divide un párrafo largo en fragmentos legibles (sub-diapositivas).
+function obtenerFragmentos(texto, max = 300) {
+  const t = String(texto || '').trim();
+  if (!t) return [];
+  if (t.length <= max) return [t];
+  const oraciones = t.split(/(?<=[.!?…])\s+/);
+  const frags = [];
+  let actual = '';
+  for (const o of oraciones) {
+    const junto = actual ? actual + ' ' + o : o;
+    if (junto.length > max && actual) {
+      frags.push(actual);
+      actual = o;
+    } else {
+      actual = junto;
+    }
+  }
+  if (actual) frags.push(actual);
+  return frags.length > 1 ? frags : [t];
+}
+
+export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
+  const enviarTexto = useStore((s) => s.enviarTexto);
+  const addToSetlist = useStore((s) => s.addToSetlist);
+  const api = window.electronAPI?.mensajes;
+
+  const [termino, setTermino] = useState('');
+  const [resultados, setResultados] = useState([]);
+  const [anio, setAnio] = useState('');
+  const [fuenteFiltro, setFuenteFiltro] = useState('');
+  const [lista, setLista] = useState([]);
+  const [abierto, setAbierto] = useState(null); // { mensaje, parrafos }
+  const [error, setError] = useState(null);
+  const [parrafoActivoNumero, setParrafoActivoNumero] = useState(null);
+  const [parrafoObjetivo, setParrafoObjetivo] = useState(null);
+  const [parrafoIrA, setParrafoIrA] = useState('');
+
+  // Búsqueda con debounce
+  useEffect(() => {
+    if (!api) return;
+    if (!termino.trim()) { setResultados([]); return; }
+    const t = setTimeout(() => {
+      api.buscar(termino.trim())
+        .then((r) => {
+          if (r && r.error) { setError(r.error); setResultados([]); }
+          else { setError(null); setResultados(Array.isArray(r) ? r : []); }
+        })
+        .catch((e) => { setError(String(e)); setResultados([]); });
+    }, 250);
+    return () => clearTimeout(t);
+  }, [termino, api]);
+
+  // Lista de mensajes por año
+  useEffect(() => {
+    if (!api) return;
+    api.lista(anio || null)
+      .then((r) => {
+        if (r && r.error) { setError(r.error); setLista([]); }
+        else { setError(null); setLista(Array.isArray(r) ? r : []); }
+      })
+      .catch((e) => { setError(String(e)); setLista([]); });
+  }, [anio, api]);
+
+  const abrirMensaje = (mensajeId, parrafoNumero) => {
+    if (!api) return;
+    api.contenido(mensajeId)
+      .then((d) => {
+        if (d && !d.error) {
+          setAbierto(d);
+          setParrafoActivoNumero(null);
+          setParrafoObjetivo(parrafoNumero != null ? parrafoNumero : null);
+        }
+      })
+      .catch(() => {});
+  };
+
+  // Fuentes disponibles (a partir de la lista cargada)
+  const fuentes = useMemo(() => {
+    const set = new Set();
+    for (const m of lista) if (m.fuente) set.add(m.fuente);
+    return Array.from(set).sort();
+  }, [lista]);
+
+  // Lista filtrada por fuente
+  const listaFiltrada = useMemo(() => {
+    if (!fuenteFiltro) return lista;
+    return lista.filter((m) => m.fuente === fuenteFiltro);
+  }, [lista, fuenteFiltro]);
+
+  // Aplana párrafos + sub-diapositivas en una lista de "slides"
+  const diapositivas = useMemo(() => {
+    if (!abierto || !Array.isArray(abierto.parrafos)) return [];
+    const slides = [];
+    for (const p of abierto.parrafos) {
+      const frags = obtenerFragmentos(p.texto);
+      frags.forEach((frag, fi) => {
+        slides.push({
+          numero: p.numero,
+          fragIndex: fi,
+          totalFrags: frags.length,
+          etiqueta: frags.length > 1 ? `${p.numero}${String.fromCharCode(97 + fi)}` : `${p.numero}`,
+          texto: frag,
+        });
+      });
+    }
+    return slides;
+  }, [abierto]);
+
+  // Proyecta una diapositiva (párrafo completo o fragmento)
+  const proyectarDiapositiva = (slide) => {
+    if (!abierto) return;
+    const codigo = abierto.mensaje?.codigo || '';
+    const titulo = abierto.mensaje?.titulo || '';
+    const tituloCompleto = `${codigo} ${titulo} (Párr. ${slide.etiqueta})`.trim();
+    enviarTexto(slide.texto, tituloCompleto);
+    setParrafoActivoNumero(slide.etiqueta);
+  };
+
+  // Hace scroll suave hasta la diapositiva y aplica un resalte momentáneo
+  const resaltarSlide = (slide) => {
+    const el = document.getElementById(`slide-${slide.numero}-${slide.fragIndex}`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.add('ring-2', 'ring-yellow-400/50');
+    setTimeout(() => el.classList.remove('ring-2', 'ring-yellow-400/50'), 2000);
+  };
+
+  // Salta directamente al párrafo solicitado (input "Ir a párr")
+  const irAParrafo = (numero) => {
+    const slide = diapositivas.find((s) => s.numero === numero);
+    if (!slide) return;
+    resaltarSlide(slide);
+    setParrafoActivoNumero(slide.etiqueta);
+    setParrafoIrA('');
+  };
+
+  // Auto-scroll a la primera diapositiva del párrafo objetivo
+  useEffect(() => {
+    if (abierto && parrafoObjetivo != null) {
+      const el = document.getElementById(`slide-${parrafoObjetivo}-0`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('ring-2', 'ring-yellow-400/50');
+        setTimeout(() => el.classList.remove('ring-2', 'ring-yellow-400/50'), 2000);
+      }
+      setParrafoObjetivo(null);
+    }
+  }, [abierto, parrafoObjetivo]);
+
+  // Atajos de teclado: avanzan a través de diapositivas (incluye sub-diapositivas)
+  useEffect(() => {
+    if (!diapositivas.length) return;
+    const onKeyDown = (e) => {
+      const idx = diapositivas.findIndex((s) => s.etiqueta === parrafoActivoNumero);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const next = idx < 0 ? diapositivas[0] : diapositivas[(idx + 1) % diapositivas.length];
+        proyectarDiapositiva(next);
+        resaltarSlide(next);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        const prev = idx < 0 ? diapositivas[diapositivas.length - 1] : diapositivas[(idx - 1 + diapositivas.length) % diapositivas.length];
+        proyectarDiapositiva(prev);
+        resaltarSlide(prev);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        setParrafoActivoNumero(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [diapositivas, parrafoActivoNumero]);
+
+  // Modo navegador: la API de mensajes solo existe en la app de escritorio
+  if (!api) {
+    return (
+      <div className="flex-1 flex items-center justify-center p-8">
+        <div className="bg-slate-900/60 border border-slate-700 rounded-2xl p-8 max-w-md text-center">
+          <FileText size={40} className="mx-auto text-slate-500 mb-4" />
+          <h2 className="text-lg font-bold text-white">El módulo Mensajes requiere la aplicación de escritorio</h2>
+          <p className="text-sm text-slate-400 mt-2">
+            Ejecuta la aplicación con Electron para buscar y leer los mensajes desde la base de datos local.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+      {/* (a) Buscador + selector de año */}
+      <div className="bg-slate-900/50 border-b border-slate-800 px-6 py-3 flex items-center gap-3">
+        <div className="relative flex-1 max-w-xl">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" size={18} />
+          <input
+            type="text"
+            placeholder="Buscar en los mensajes..."
+            value={termino}
+            onChange={(e) => setTermino(e.target.value)}
+            className="w-full bg-slate-800/50 border border-slate-700 rounded-xl py-2 pl-10 pr-8 text-sm outline-none focus:border-blue-500 transition-all"
+          />
+          {termino && (
+            <button onClick={() => setTermino('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white">
+              <X size={16} />
+            </button>
+          )}
+        </div>
+        <select
+          value={anio}
+          onChange={(e) => setAnio(e.target.value)}
+          className="bg-slate-800/60 border border-slate-700 rounded-xl p-2 text-sm outline-none"
+        >
+          <option value="">Todos los años</option>
+          {ANIOS.map((a) => <option key={a} value={a}>{a}</option>)}
+        </select>
+        <select
+          value={fuenteFiltro}
+          onChange={(e) => setFuenteFiltro(e.target.value)}
+          className="bg-slate-800/60 border border-slate-700 rounded-xl p-2 text-sm outline-none"
+        >
+          <option value="">Todas las fuentes</option>
+          {fuentes.map((f) => <option key={f} value={f}>{f}</option>)}
+        </select>
+      </div>
+      {/* (b) Resultados / lista + (c) Lector */}
+      <div className="flex-1 flex overflow-hidden min-w-0">
+        <aside style={{ width: listWidth }} className="shrink-0 bg-slate-900/30 border-r border-slate-800 flex flex-col">
+          <div className="p-4 border-b border-slate-800">
+            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest">
+              {termino.trim() ? `Resultados (${resultados.length})` : `Mensajes ${anio || '— todos'} (${listaFiltrada.length})`}
+            </h3>
+          </div>
+          <div className="flex-1 overflow-y-auto p-2 custom-scrollbar space-y-1">
+            {error && (
+              <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs">
+                {error}
+              </div>
+            )}
+            {termino.trim() ? (
+              resultados.length === 0 ? (
+                <div className="text-xs text-slate-500 italic p-4">Sin resultados para «{termino}».</div>
+              ) : (
+                resultados.map((r, i) => (
+                  <button key={`${r.tipo}-${i}`} onClick={() => abrirMensaje(r.tipo === 'mensaje_titulo' ? r.id : r.mensaje_id, r.tipo === 'parrafo' ? r.numero : null)} className="w-full text-left p-3 rounded-xl hover:bg-slate-800 transition">
+                    <div className="flex items-center gap-2">
+                      {r.tipo === 'mensaje_titulo' && <span className="text-[9px] font-bold uppercase tracking-wide bg-blue-500/15 text-blue-300 rounded px-1.5 py-0.5 shrink-0">Título</span>}
+                      <span className="text-sm font-semibold text-white truncate">{r.titulo || '(sin título)'}</span>
+                      {r.fuente && <span className="text-[9px] font-bold uppercase tracking-wide bg-slate-700/60 text-slate-300 rounded px-1.5 py-0.5 shrink-0">{r.fuente}</span>}
+                      <span className="ml-auto text-xs text-slate-400 shrink-0">{r.fecha}</span>
+                    </div>
+                    {r.tipo === 'mensaje_titulo' ? (
+                      <div className="text-xs text-blue-300/80 mt-1">{r.codigo || ''} · abrir sermón completo</div>
+                    ) : (
+                      <div className="text-xs text-slate-400 mt-1 leading-relaxed"><HighlightedSnippet text={r.snippet} /></div>
+                    )}
+                  </button>
+                ))
+              )
+            ) : (
+              listaFiltrada.length === 0 ? (
+                <div className="text-xs text-slate-500 italic p-4">No hay mensajes en este año.</div>
+              ) : (
+                listaFiltrada.map((m) => (
+                  <button key={m.id} onClick={() => abrirMensaje(m.id)} className="w-full text-left p-3 rounded-xl hover:bg-slate-800 transition">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-slate-400 shrink-0 font-mono">{m.codigo || '—'}</span>
+                      <span className="text-sm font-semibold text-white truncate">{m.titulo || '(sin título)'}</span>
+                      {m.fuente && <span className="ml-auto text-[9px] font-bold uppercase tracking-wide bg-slate-700/60 text-slate-300 rounded px-1.5 py-0.5 shrink-0">{m.fuente}</span>}
+                    </div>
+                    <div className="text-xs text-slate-400 mt-1">{m.fecha}{m.lugar ? ' · ' + m.lugar : ''}</div>
+                  </button>
+                ))
+              )
+            )}
+          </div>
+        </aside>
+        <div onMouseDown={onListSplitterDown} className="w-1.5 shrink-0 cursor-col-resize bg-slate-800/60 hover:bg-blue-500/60 transition-colors" title="Arrastrar para ajustar" />
+
+        <main className="flex-1 min-w-0 overflow-y-auto p-6 custom-scrollbar">
+          {abierto ? (
+            <div className="max-w-3xl mx-auto space-y-5">
+              <div className="border-b border-slate-800 pb-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <h1 className="text-2xl font-bold text-white">{abierto.mensaje?.titulo || '(sin título)'}</h1>
+                    <div className="text-sm text-slate-400 mt-1 flex flex-wrap gap-x-3 items-center">
+                      {abierto.mensaje?.codigo && <span className="font-mono">{abierto.mensaje.codigo}</span>}
+                      {abierto.mensaje?.fecha && <span>{abierto.mensaje.fecha}</span>}
+                      {abierto.mensaje?.lugar && <span>{abierto.mensaje.lugar}</span>}
+                      {abierto.mensaje?.fuente && <span className="text-[10px] font-bold uppercase tracking-wide bg-slate-700/60 text-slate-300 rounded px-2 py-0.5">{abierto.mensaje.fuente}</span>}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-xs text-slate-400 shrink-0">
+                    <span>Ir a párr:</span>
+                    <input
+                      type="number"
+                      min={1}
+                      value={parrafoIrA}
+                      onChange={(e) => setParrafoIrA(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') { const n = parseInt(parrafoIrA, 10); if (!isNaN(n) && n >= 1) irAParrafo(n); } }}
+                      placeholder="#"
+                      className="w-16 bg-slate-800/50 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+              </div>
+              {diapositivas.map((s) => {
+                const esActivo = parrafoActivoNumero === s.etiqueta;
+                return (
+                  <div
+                    key={`${s.numero}-${s.fragIndex}`}
+                    id={`slide-${s.numero}-${s.fragIndex}`}
+                    className={`flex gap-3 items-start p-2 rounded-xl border transition-colors ${esActivo ? 'border-blue-500 bg-blue-600/10' : 'border-transparent'}`}
+                  >
+                    <span className="text-xs text-slate-500 font-bold pt-1 w-8 text-right shrink-0">{s.etiqueta}</span>
+                    <p className="flex-1 text-sm leading-relaxed text-slate-200">{s.texto}</p>
+                    <button
+                      onClick={() => addToSetlist({ codigo: abierto.mensaje?.codigo || '', titulo: abierto.mensaje?.titulo || '', numero: s.etiqueta, texto: s.texto })}
+                      className="shrink-0 p-1.5 rounded-lg text-slate-500 hover:text-blue-400 hover:bg-slate-800 transition"
+                      title="Agregar a la lista de culto"
+                    >
+                      <ListPlus size={16} />
+                    </button>
+                    <button
+                      onClick={() => proyectarDiapositiva(s)}
+                      className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition ${esActivo ? 'bg-emerald-600 text-white' : 'bg-slate-800 hover:bg-blue-600 text-slate-300 hover:text-white'}`}
+                      title={esActivo ? 'Proyectado en vivo' : 'Proyectar esta diapositiva'}
+                    >
+                      {esActivo ? 'En Vivo' : 'Proyectar'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="h-full flex flex-col items-center justify-center text-slate-500">
+              <BookMarked size={48} className="mb-4" />
+              <p className="text-sm">Busca un mensaje o selecciona uno del listado para leerlo.</p>
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
+
