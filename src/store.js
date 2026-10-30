@@ -17,6 +17,11 @@ export const useStore = create((set) => ({
   paddingSuperior: 6,
   paddingLateral: 6,
 
+  // Contorno de texto (stroke) y alineación vertical del proyector
+  strokeWidth: 0,
+  strokeColor: '#000000',
+  alineacionVertical: 'center',
+
   setEstado: (nuevoEstado) => {
     set((state) => {
       const actualizacion = typeof nuevoEstado === 'function' ? nuevoEstado(state) : nuevoEstado;

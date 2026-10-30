@@ -63,7 +63,7 @@ const bibliaData = (() => {
 import { 
   Search, Music, Image, MonitorOff, Type, Settings, Play, 
   Layers, Eye, EyeOff, Moon, Zap, Volume2, Palette, BookOpen, Heart, 
-  RotateCcw, Pencil, Trash2, Plus, X, ChevronRight, ListMusic, FileText
+  RotateCcw, Pencil, Trash2, Plus, X, ChevronRight, ListMusic, FileText, Sliders
 } from 'lucide-react';
 import { buildSongsIndex } from './search';
 import { buildBibleIndex, suggestBible } from './searchBible';
@@ -391,7 +391,7 @@ function useDragResize(initialWidth, minWidth) {
 }
 
 function Operador() {
-  const { texto, titulo, fondo, enviarTexto, setFondo, toggleBlackout, toggleText, isBlackout, showText, setlist, addToSetlist, removeFromSetlist, setEstado, fuente, negrita, autoSize, mayusculas, colorTexto, colorSombra, paddingSuperior, paddingLateral } = useStore();
+  const { texto, titulo, fondo, enviarTexto, setFondo, toggleBlackout, toggleText, isBlackout, showText, setlist, addToSetlist, removeFromSetlist, setEstado, fuente, negrita, autoSize, mayusculas, colorTexto, colorSombra, paddingSuperior, paddingLateral, strokeWidth, strokeColor, alineacionVertical } = useStore();
 
   // ═══════════════════════════════════════════════════════════════════════
   // EFECTO: SINCRONIZAR ESTADO DEL PROYECTOR (Electron IPC)
@@ -417,6 +417,9 @@ function Operador() {
         colorSombra: state.colorSombra,
         paddingSuperior: state.paddingSuperior,
         paddingLateral: state.paddingLateral,
+        strokeWidth: state.strokeWidth,
+        strokeColor: state.strokeColor,
+        alineacionVertical: state.alineacionVertical,
       });
     };
 
@@ -799,6 +802,63 @@ function Operador() {
       .map(stanza => stanza.trim())
       .filter(Boolean);
   }, [selectedSongLyrics, cancionSeleccionada]);
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // EFECTO: ATAJOS DE TECLADO GLOBALES EN VIVO (cabina)
+  // No se activan mientras se escribe en inputs, textareas o selects.
+  // ═══════════════════════════════════════════════════════════════════════
+  useEffect(() => {
+    const handler = (e) => {
+      const el = e.target;
+      const tag = (el && el.tagName) || '';
+      const esEditable =
+        tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' ||
+        (el && el.isContentEditable === true);
+      if (esEditable) return; // no interferir al escribir
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const estrofas = activeTab === 'canciones' ? selectedSongStanzas : [];
+      const indiceActivo = estrofas.indexOf(texto);
+
+      switch (e.key) {
+        case ' ':
+        case 'ArrowDown': {
+          if (estrofas.length === 0) return;
+          e.preventDefault();
+          const siguiente = indiceActivo === -1 ? 0 : Math.min(indiceActivo + 1, estrofas.length - 1);
+          if (siguiente !== indiceActivo) {
+            enviarTexto(estrofas[siguiente], cancionSeleccionada?.titulo);
+          }
+          break;
+        }
+        case 'ArrowUp': {
+          if (estrofas.length === 0 || indiceActivo === -1) return;
+          e.preventDefault();
+          const anterior = Math.max(indiceActivo - 1, 0);
+          if (anterior !== indiceActivo) {
+            enviarTexto(estrofas[anterior], cancionSeleccionada?.titulo);
+          }
+          break;
+        }
+        case 'b':
+        case 'B':
+          toggleBlackout();
+          break;
+        case 'c':
+        case 'C':
+          toggleText();
+          break;
+        case 'Escape':
+          if (texto) setEstado({ texto: '', titulo: '' });
+          break;
+        default:
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [activeTab, selectedSongStanzas, texto, cancionSeleccionada, enviarTexto, toggleBlackout, toggleText, setEstado]);
 
   // ═══════════════════════════════════════════════════════════════════════
   // LÓGICA DERIVADA: Biblia
@@ -1254,6 +1314,13 @@ function Operador() {
                 <Plus size={14} /> Subir Archivos
               </button>
             )}
+            <button
+              onClick={() => setShowSettings(!showSettings)}
+              title="Personalizar estilos"
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition ${showSettings ? 'bg-blue-600/20 border-blue-500/40 text-blue-300' : 'bg-slate-800/60 border-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'}`}
+            >
+              <Sliders size={14} /> Estilos
+            </button>
             <div className="font-mono text-xs text-slate-400 tabular-nums select-none">{reloj}</div>
             <button
               onClick={toggleText}
@@ -1684,6 +1751,7 @@ function Operador() {
                   {(activeTab === 'canciones' ? selectedSongStanzas : currentChapterVerses).length > 0 ? (
                     (activeTab === 'canciones' ? selectedSongStanzas : currentChapterVerses).map((item, index) => {
                       const isSelected = activeTab === 'canciones' ? texto === item : selectedVerse === index + 1;
+                      const isOnAir = activeTab === 'canciones' && isSelected;
                       return (
                         <button
                           key={index}
@@ -1695,11 +1763,17 @@ function Operador() {
                               enviarTexto(item, `${selectedBook} ${selectedChapter}:${index + 1}`);
                             }
                           }}
-                          className={`w-full text-left p-3.5 rounded-2xl border transition-all ${isSelected ? 'bg-blue-600/25 border-blue-500/70 shadow-lg shadow-blue-500/5' : 'bg-slate-800/40 border-slate-700/80 hover:border-slate-500 hover:bg-slate-800/60'}`}
+                          className={`relative w-full text-left p-3.5 rounded-2xl border-2 transition-all ${isOnAir ? 'border-emerald-400 bg-emerald-950/30 shadow-lg shadow-emerald-500/10' : isSelected ? 'border-blue-500/70 bg-blue-600/25 shadow-lg shadow-blue-500/5' : 'border-slate-700/80 bg-slate-800/40 hover:border-slate-500 hover:bg-slate-800/60'}`}
                         >
+                          {isOnAir && (
+                            <span className="absolute top-2.5 right-2.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500 text-emerald-950 text-[9px] font-extrabold uppercase tracking-widest shadow">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-950 animate-pulse" />
+                              En pantalla
+                            </span>
+                          )}
                           <div className="flex items-start gap-4">
                             <span className="min-w-[28px] text-xs font-bold text-slate-400">{index + 1}</span>
-                            <div>
+                            <div className="min-w-0">
                               <p className="text-sm leading-relaxed text-slate-200 whitespace-pre-wrap">{item}</p>
                               {activeTab === 'canciones' && (
                                 <span className="text-[10px] uppercase tracking-[0.3em] text-slate-500 mt-3 block">Estrofa {index + 1}</span>
@@ -1740,6 +1814,13 @@ function Operador() {
           <div className="flex items-center gap-2 text-xs font-bold text-slate-300 uppercase tracking-wider">
             <Settings size={16} className="text-blue-400" />
             Opciones de Estilo
+            <button
+              onClick={() => setShowSettings(false)}
+              className="ml-2 p-1 rounded-md text-slate-500 hover:text-white hover:bg-slate-800 transition"
+              title="Cerrar panel de estilos"
+            >
+              <X size={14} />
+            </button>
           </div>
 
           <label className="flex flex-col gap-1 text-xs text-slate-400 uppercase tracking-wider">
@@ -1779,6 +1860,22 @@ function Operador() {
             Margen Lateral ({paddingLateral}vw)
             <input type="range" min={2} max={20} value={paddingLateral} onChange={(e) => setEstado({ paddingLateral: Number(e.target.value) })} className="w-32 accent-blue-500" />
           </label>
+
+          <div className="flex items-center gap-3 text-xs text-slate-400 uppercase tracking-wider">
+            <span className="font-bold text-slate-300">Contorno</span>
+            <input type="range" min={0} max={4} step={1} value={strokeWidth} onChange={(e) => setEstado({ strokeWidth: Number(e.target.value) })} className="w-24 accent-blue-500" />
+            <span className="normal-case text-slate-300 tabular-nums">{strokeWidth}px</span>
+            <input type="color" value={strokeColor} onChange={(e) => setEstado({ strokeColor: e.target.value })} className="w-7 h-6 rounded cursor-pointer bg-slate-800 border border-slate-700" title="Color del contorno" />
+          </div>
+
+          <div className="flex items-center gap-2 text-xs text-slate-400 uppercase tracking-wider">
+            <span className="font-bold text-slate-300">Vertical</span>
+            <div className="flex rounded-lg overflow-hidden border border-slate-700">
+              <button type="button" onClick={() => setEstado({ alineacionVertical: 'top' })} className={`px-2.5 py-1.5 text-xs transition ${alineacionVertical === 'top' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'}`}>Arriba</button>
+              <button type="button" onClick={() => setEstado({ alineacionVertical: 'center' })} className={`px-2.5 py-1.5 text-xs transition ${alineacionVertical === 'center' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'}`}>Centro</button>
+              <button type="button" onClick={() => setEstado({ alineacionVertical: 'bottom' })} className={`px-2.5 py-1.5 text-xs transition ${alineacionVertical === 'bottom' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'}`}>Abajo</button>
+            </div>
+          </div>
         </div>
       )}
     </div>
@@ -1853,7 +1950,7 @@ function PanelServicio({ cancionSeleccionada = null }) {
 }
 
 function Proyector() {
-  const { texto, titulo, fondo, isBlackout, showText, fuente, negrita, autoSize, mayusculas, colorTexto, colorSombra, paddingSuperior, paddingLateral } = useStore();
+  const { texto, titulo, fondo, isBlackout, showText, fuente, negrita, autoSize, mayusculas, colorTexto, colorSombra, paddingSuperior, paddingLateral, strokeWidth, strokeColor, alineacionVertical } = useStore();
   const containerRef = useRef(null);
   const blockRef = useRef(null);
   const textRef = useRef(null);
@@ -1880,6 +1977,9 @@ function Proyector() {
           colorSombra: data.colorSombra,
           paddingSuperior: data.paddingSuperior,
           paddingLateral: data.paddingLateral,
+          strokeWidth: data.strokeWidth,
+          strokeColor: data.strokeColor,
+          alineacionVertical: data.alineacionVertical,
         });
       }
     });
@@ -1924,11 +2024,12 @@ function Proyector() {
 
   if (isBlackout) return <div className="h-screen bg-black" />;
   const fontSizePx = autoSize ? fontSize : 80;
+  const alignItems = alineacionVertical === 'top' ? 'flex-start' : alineacionVertical === 'bottom' ? 'flex-end' : 'center';
   return (
     <div
       ref={containerRef}
-      className="h-screen w-screen overflow-hidden flex items-center justify-center transition-all duration-700 proyector-fondo"
-      style={{ background: fondo, color: colorTexto }}
+      className="h-screen w-screen overflow-hidden flex justify-center transition-all duration-700 proyector-fondo"
+      style={{ background: fondo, color: colorTexto, alignItems }}
     >
       {showText && (
         <div
@@ -1948,6 +2049,7 @@ function Proyector() {
               lineHeight: 1.15,
               fontWeight: negrita ? 900 : 700,
               textShadow: `0 4px 16px ${colorSombra}, 0 0 40px ${colorSombra}`,
+              WebkitTextStroke: strokeWidth > 0 ? `${strokeWidth}px ${strokeColor}` : undefined,
             }}
             className={`tracking-tight whitespace-pre-wrap break-words ${mayusculas ? 'uppercase' : ''}`}
           >
