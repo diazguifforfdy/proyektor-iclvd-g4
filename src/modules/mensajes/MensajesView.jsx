@@ -198,10 +198,10 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
   if (!api) {
     return (
       <div className="flex-1 flex items-center justify-center p-8">
-        <div className="bg-slate-900/60 border border-slate-700 rounded-2xl p-8 max-w-md text-center">
-          <FileText size={40} className="mx-auto text-slate-500 mb-4" />
+        <div className="bg-zinc-900/60 border border-zinc-700 rounded-2xl p-8 max-w-md text-center">
+          <FileText size={40} className="mx-auto text-zinc-500 mb-4" />
           <h2 className="text-lg font-bold text-white">El módulo Mensajes requiere la aplicación de escritorio</h2>
-          <p className="text-sm text-slate-400 mt-2">
+          <p className="text-sm text-zinc-400 mt-2">
             Ejecuta la aplicación con Electron para buscar y leer los mensajes desde la base de datos local.
           </p>
         </div>
@@ -212,18 +212,18 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
   return (
     <div className="flex-1 flex flex-col overflow-hidden min-w-0">
       {/* (a) Buscador + selector de año */}
-      <div className="bg-slate-900/50 border-b border-slate-800 px-6 py-3 flex items-center gap-3">
+      <div className="bg-zinc-900/50 border-b border-zinc-800 px-6 py-3 flex items-center gap-3">
         <div className="relative flex-1 max-w-xl">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" size={18} />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" size={18} />
           <input
             type="text"
             placeholder="Buscar en los mensajes..."
             value={termino}
             onChange={(e) => setTermino(e.target.value)}
-            className="w-full bg-slate-800/50 border border-slate-700 rounded-xl py-2 pl-10 pr-8 text-sm outline-none focus:border-blue-500 transition-all"
+            className="w-full bg-zinc-800/50 border border-zinc-700 rounded-xl py-2 pl-10 pr-8 text-sm outline-none focus:border-blue-500 transition-all"
           />
           {termino && (
-            <button onClick={() => setTermino('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white">
+            <button onClick={() => setTermino('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white">
               <X size={16} />
             </button>
           )}
@@ -231,7 +231,7 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
         <select
           value={anio}
           onChange={(e) => setAnio(e.target.value)}
-          className="bg-slate-800/60 border border-slate-700 rounded-xl p-2 text-sm outline-none"
+          className="bg-zinc-800/60 border border-zinc-700 rounded-xl p-2 text-sm outline-none"
         >
           <option value="">Todos los años</option>
           {ANIOS.map((a) => <option key={a} value={a}>{a}</option>)}
@@ -239,7 +239,7 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
         <select
           value={fuenteFiltro}
           onChange={(e) => setFuenteFiltro(e.target.value)}
-          className="bg-slate-800/60 border border-slate-700 rounded-xl p-2 text-sm outline-none"
+          className="bg-zinc-800/60 border border-zinc-700 rounded-xl p-2 text-sm outline-none"
         >
           <option value="">Todas las fuentes</option>
           {fuentes.map((f) => <option key={f} value={f}>{f}</option>)}
@@ -247,9 +247,9 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
       </div>
       {/* (b) Resultados / lista + (c) Lector */}
       <div className="flex-1 flex overflow-hidden min-w-0">
-        <aside style={{ width: listWidth }} className="shrink-0 bg-slate-900/30 border-r border-slate-800 flex flex-col">
-          <div className="p-4 border-b border-slate-800">
-            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest">
+        <aside style={{ width: listWidth }} className="shrink-0 bg-zinc-900/30 border-r border-zinc-800 flex flex-col">
+          <div className="p-4 border-b border-zinc-800">
+            <h3 className="text-xs font-bold text-zinc-500 uppercase tracking-widest">
               {termino.trim() ? `Resultados (${resultados.length})` : `Mensajes ${anio || '— todos'} (${listaFiltrada.length})`}
             </h3>
           </div>
@@ -261,59 +261,59 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
             )}
             {termino.trim() ? (
               resultados.length === 0 ? (
-                <div className="text-xs text-slate-500 italic p-4">Sin resultados para «{termino}».</div>
+                <div className="text-xs text-zinc-500 italic p-4">Sin resultados para «{termino}».</div>
               ) : (
                 resultados.map((r, i) => (
-                  <button key={`${r.tipo}-${i}`} onClick={() => abrirMensaje(r.tipo === 'mensaje_titulo' ? r.id : r.mensaje_id, r.tipo === 'parrafo' ? r.numero : null)} className="w-full text-left p-3 rounded-xl hover:bg-slate-800 transition">
+                  <button key={`${r.tipo}-${i}`} onClick={() => abrirMensaje(r.tipo === 'mensaje_titulo' ? r.id : r.mensaje_id, r.tipo === 'parrafo' ? r.numero : null)} className="w-full text-left p-3 rounded-xl hover:bg-zinc-800 transition">
                     <div className="flex items-center gap-2">
                       {r.tipo === 'mensaje_titulo' && <span className="text-[9px] font-bold uppercase tracking-wide bg-blue-500/15 text-blue-300 rounded px-1.5 py-0.5 shrink-0">Título</span>}
                       <span className="text-sm font-semibold text-white truncate">{r.titulo || '(sin título)'}</span>
-                      {r.fuente && <span className="text-[9px] font-bold uppercase tracking-wide bg-slate-700/60 text-slate-300 rounded px-1.5 py-0.5 shrink-0">{r.fuente}</span>}
-                      <span className="ml-auto text-xs text-slate-400 shrink-0">{r.fecha}</span>
+                      {r.fuente && <span className="text-[9px] font-bold uppercase tracking-wide bg-zinc-700/60 text-zinc-300 rounded px-1.5 py-0.5 shrink-0">{r.fuente}</span>}
+                      <span className="ml-auto text-xs text-zinc-400 shrink-0">{r.fecha}</span>
                     </div>
                     {r.tipo === 'mensaje_titulo' ? (
                       <div className="text-xs text-blue-300/80 mt-1">{r.codigo || ''} · abrir sermón completo</div>
                     ) : (
-                      <div className="text-xs text-slate-400 mt-1 leading-relaxed"><HighlightedSnippet text={r.snippet} /></div>
+                      <div className="text-xs text-zinc-400 mt-1 leading-relaxed"><HighlightedSnippet text={r.snippet} /></div>
                     )}
                   </button>
                 ))
               )
             ) : (
               listaFiltrada.length === 0 ? (
-                <div className="text-xs text-slate-500 italic p-4">No hay mensajes en este año.</div>
+                <div className="text-xs text-zinc-500 italic p-4">No hay mensajes en este año.</div>
               ) : (
                 listaFiltrada.map((m) => (
-                  <button key={m.id} onClick={() => abrirMensaje(m.id)} className="w-full text-left p-3 rounded-xl hover:bg-slate-800 transition">
+                  <button key={m.id} onClick={() => abrirMensaje(m.id)} className="w-full text-left p-3 rounded-xl hover:bg-zinc-800 transition">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs text-slate-400 shrink-0 font-mono">{m.codigo || '—'}</span>
+                      <span className="text-xs text-zinc-400 shrink-0 font-mono">{m.codigo || '—'}</span>
                       <span className="text-sm font-semibold text-white truncate">{m.titulo || '(sin título)'}</span>
-                      {m.fuente && <span className="ml-auto text-[9px] font-bold uppercase tracking-wide bg-slate-700/60 text-slate-300 rounded px-1.5 py-0.5 shrink-0">{m.fuente}</span>}
+                      {m.fuente && <span className="ml-auto text-[9px] font-bold uppercase tracking-wide bg-zinc-700/60 text-zinc-300 rounded px-1.5 py-0.5 shrink-0">{m.fuente}</span>}
                     </div>
-                    <div className="text-xs text-slate-400 mt-1">{m.fecha}{m.lugar ? ' · ' + m.lugar : ''}</div>
+                    <div className="text-xs text-zinc-400 mt-1">{m.fecha}{m.lugar ? ' · ' + m.lugar : ''}</div>
                   </button>
                 ))
               )
             )}
           </div>
         </aside>
-        <div onMouseDown={onListSplitterDown} className="w-1.5 shrink-0 cursor-col-resize bg-slate-800/60 hover:bg-blue-500/60 transition-colors" title="Arrastrar para ajustar" />
+        <div onMouseDown={onListSplitterDown} className="w-1.5 shrink-0 cursor-col-resize bg-zinc-800/60 hover:bg-blue-500/60 transition-colors" title="Arrastrar para ajustar" />
 
         <main className="flex-1 min-w-0 overflow-y-auto p-6 custom-scrollbar">
           {abierto ? (
             <div className="max-w-3xl mx-auto space-y-5">
-              <div className="border-b border-slate-800 pb-4">
+              <div className="border-b border-zinc-800 pb-4">
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
                     <h1 className="text-2xl font-bold text-white">{abierto.mensaje?.titulo || '(sin título)'}</h1>
-                    <div className="text-sm text-slate-400 mt-1 flex flex-wrap gap-x-3 items-center">
+                    <div className="text-sm text-zinc-400 mt-1 flex flex-wrap gap-x-3 items-center">
                       {abierto.mensaje?.codigo && <span className="font-mono">{abierto.mensaje.codigo}</span>}
                       {abierto.mensaje?.fecha && <span>{abierto.mensaje.fecha}</span>}
                       {abierto.mensaje?.lugar && <span>{abierto.mensaje.lugar}</span>}
-                      {abierto.mensaje?.fuente && <span className="text-[10px] font-bold uppercase tracking-wide bg-slate-700/60 text-slate-300 rounded px-2 py-0.5">{abierto.mensaje.fuente}</span>}
+                      {abierto.mensaje?.fuente && <span className="text-[10px] font-bold uppercase tracking-wide bg-zinc-700/60 text-zinc-300 rounded px-2 py-0.5">{abierto.mensaje.fuente}</span>}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 text-xs text-slate-400 shrink-0">
+                  <div className="flex items-center gap-1.5 text-xs text-zinc-400 shrink-0">
                     <span>Ir a párr:</span>
                     <input
                       type="number"
@@ -322,7 +322,7 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
                       onChange={(e) => setParrafoIrA(e.target.value)}
                       onKeyDown={(e) => { if (e.key === 'Enter') { const n = parseInt(parrafoIrA, 10); if (!isNaN(n) && n >= 1) irAParrafo(n); } }}
                       placeholder="#"
-                      className="w-16 bg-slate-800/50 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white outline-none focus:border-blue-500"
+                      className="w-16 bg-zinc-800/50 border border-zinc-700 rounded-lg px-2 py-1 text-xs text-white outline-none focus:border-blue-500"
                     />
                   </div>
                 </div>
@@ -335,18 +335,18 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
                     id={`slide-${s.numero}-${s.fragIndex}`}
                     className={`flex gap-3 items-start p-2 rounded-xl border transition-colors ${esActivo ? 'border-blue-500 bg-blue-600/10' : 'border-transparent'}`}
                   >
-                    <span className="text-xs text-slate-500 font-bold pt-1 w-8 text-right shrink-0">{s.etiqueta}</span>
-                    <p className="flex-1 text-sm leading-relaxed text-slate-200">{s.texto}</p>
+                    <span className="text-xs text-zinc-500 font-bold pt-1 w-8 text-right shrink-0">{s.etiqueta}</span>
+                    <p className="flex-1 text-sm leading-relaxed text-zinc-200">{s.texto}</p>
                     <button
                       onClick={() => agregarAListaCulto({ tipo: 'mensaje', titulo: abierto.mensaje?.titulo || '(sin título)', subtitulo: `Párr. ${s.etiqueta}`, data: { texto: s.texto, tituloProyectado: `${abierto.mensaje?.codigo || ''} ${abierto.mensaje?.titulo || ''} (Párr. ${s.etiqueta})`.trim() } })}
-                      className="shrink-0 p-1.5 rounded-lg text-slate-500 hover:text-blue-400 hover:bg-slate-800 transition"
+                      className="shrink-0 p-1.5 rounded-lg text-zinc-500 hover:text-blue-400 hover:bg-zinc-800 transition"
                       title="Agregar a la lista de culto"
                     >
                       <ListPlus size={16} />
                     </button>
                     <button
                       onClick={() => proyectarDiapositiva(s)}
-                      className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition ${esActivo ? 'bg-emerald-600 text-white' : 'bg-slate-800 hover:bg-blue-600 text-slate-300 hover:text-white'}`}
+                      className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition ${esActivo ? 'bg-emerald-600 text-white' : 'bg-zinc-800 hover:bg-blue-600 text-zinc-300 hover:text-white'}`}
                       title={esActivo ? 'Proyectado en vivo' : 'Proyectar esta diapositiva'}
                     >
                       {esActivo ? 'En Vivo' : 'Proyectar'}
@@ -356,7 +356,7 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
               })}
             </div>
           ) : (
-            <div className="h-full flex flex-col items-center justify-center text-slate-500">
+            <div className="h-full flex flex-col items-center justify-center text-zinc-500">
               <BookMarked size={48} className="mb-4" />
               <p className="text-sm">Busca un mensaje o selecciona uno del listado para leerlo.</p>
             </div>

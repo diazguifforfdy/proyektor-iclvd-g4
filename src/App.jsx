@@ -264,7 +264,7 @@ function tipoBadgeClassLista(tipo) {
   if (tipo === 'alabanza') return 'bg-blue-500/20 text-blue-300';
   if (tipo === 'biblia') return 'bg-emerald-500/20 text-emerald-300';
   if (tipo === 'mensaje') return 'bg-violet-500/20 text-violet-300';
-  return 'bg-slate-700/40 text-slate-300';
+  return 'bg-zinc-700/40 text-zinc-300';
 }
 
 // Normalización profunda de título: elimina prefijo numérico y puntuación
@@ -474,6 +474,24 @@ function Operador() {
   const [showSettings, setShowSettings] = useState(false);
   const [showAlertaPopover, setShowAlertaPopover] = useState(false);
   const [alertaTextoInput, setAlertaTextoInput] = useState('');
+  const alertaPopoverRef = useRef(null);
+
+  // Cierra el popover de alerta al hacer clic fuera o presionar Escape
+  useEffect(() => {
+    if (!showAlertaPopover) return;
+    const cerrar = (e) => {
+      if (alertaPopoverRef.current && !alertaPopoverRef.current.contains(e.target)) {
+        setShowAlertaPopover(false);
+      }
+    };
+    const onKey = (e) => { if (e.key === 'Escape') setShowAlertaPopover(false); };
+    document.addEventListener('mousedown', cerrar);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', cerrar);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [showAlertaPopover]);
   // Reloj de cabina en tiempo real (formato estricto HH:MM:SS, 24h)
   const formatearReloj = () => {
     const d = new Date();
@@ -487,7 +505,6 @@ function Operador() {
   }, []);
   const [mensajesListWidth, onMensajesListResize] = useDragResize(400, 320);
   const [mensajesPanelWidth, onMensajesPanelResize] = useDragResize(380, 300);
-  const [cancionesListWidth, onCancionesListResize] = useDragResize(380, 300);
   const [selectedTone, setSelectedTone] = useState('');
   const [selectedStyle, setSelectedStyle] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -1300,39 +1317,39 @@ function Operador() {
   };
 
   return (
-    <div className="h-screen bg-slate-950 text-slate-100 flex overflow-hidden font-sans select-none relative">
+    <div className="w-screen h-screen overflow-hidden flex bg-[#0d0e12] text-zinc-100 font-sans select-none relative">
       
       {/* ============ SIDEBAR DE NAVEGACIÓN ============ */}
-      <nav className="w-20 bg-slate-900 border-r border-slate-800 flex flex-col items-center py-6 gap-6">
+      <nav className="w-20 bg-[#15171e] border-r border-zinc-800/80 flex flex-col items-center py-6 gap-6">
         <div className="w-12 h-12 bg-blue-600 rounded-2xl flex items-center justify-center shadow-lg shadow-blue-500/20 mb-4">
           <Layers className="text-white" size={24} />
         </div>
         
         <button onClick={() => setActiveTab('canciones')} 
-          className={`p-4 rounded-2xl transition-all ${activeTab === 'canciones' ? 'bg-blue-600 text-white' : 'text-slate-500 hover:bg-slate-800'}`}>
+          className={`p-4 rounded-2xl transition-all ${activeTab === 'canciones' ? 'bg-blue-600 text-white' : 'text-zinc-500 hover:bg-zinc-800'}`}>
           <Music size={24} />
         </button>
         
         <button onClick={() => setActiveTab('biblias')} 
-          className={`p-4 rounded-2xl transition-all ${activeTab === 'biblias' ? 'bg-blue-600 text-white' : 'text-slate-500 hover:bg-slate-800'}`}>
+          className={`p-4 rounded-2xl transition-all ${activeTab === 'biblias' ? 'bg-blue-600 text-white' : 'text-zinc-500 hover:bg-zinc-800'}`}>
           <BookOpen size={24} />
         </button>
 
         <button onClick={() => setActiveTab('images')} 
-          className={`p-4 rounded-2xl transition-all ${activeTab === 'images' ? 'bg-blue-600 text-white' : 'text-slate-500 hover:bg-slate-800'}`}>
+          className={`p-4 rounded-2xl transition-all ${activeTab === 'images' ? 'bg-blue-600 text-white' : 'text-zinc-500 hover:bg-zinc-800'}`}>
           <Image size={24} />
         </button>
 
         <button onClick={() => setActiveTab('mensajes')} 
-          className={`p-4 rounded-2xl transition-all ${activeTab === 'mensajes' ? 'bg-blue-600 text-white' : 'text-slate-500 hover:bg-slate-800'}`}>
+          className={`p-4 rounded-2xl transition-all ${activeTab === 'mensajes' ? 'bg-blue-600 text-white' : 'text-zinc-500 hover:bg-zinc-800'}`}>
           <FileText size={24} />
         </button>
 
         <div className="mt-auto flex flex-col gap-4 pb-4">
-          <button onClick={toggleBlackout} className={`p-4 rounded-2xl transition-all ${isBlackout ? 'bg-red-600 text-white' : 'bg-slate-800 text-slate-400'}`}>
+          <button onClick={toggleBlackout} className={`p-4 rounded-2xl transition-all ${isBlackout ? 'bg-red-600 text-white' : 'bg-zinc-800 text-zinc-400'}`}>
             <MonitorOff size={24} />
           </button>
-          <button onClick={() => setShowSettings(!showSettings)} className="p-4 rounded-2xl bg-slate-800 text-slate-400 hover:text-white">
+          <button onClick={() => setShowSettings(!showSettings)} className="p-4 rounded-2xl bg-zinc-800 text-zinc-400 hover:text-white">
             <Settings size={24} />
           </button>
         </div>
@@ -1341,8 +1358,8 @@ function Operador() {
       {activeTab === 'mensajes' ? (
         <div className="flex-1 flex overflow-hidden">
           <MensajesView listWidth={mensajesListWidth} onListSplitterDown={onMensajesListResize} />
-          <div onMouseDown={onMensajesPanelResize} className="w-1.5 shrink-0 cursor-col-resize bg-slate-800/60 hover:bg-blue-500/60 transition-colors" title="Arrastrar para ajustar" />
-          <aside style={{ width: mensajesPanelWidth }} className="bg-slate-900 border-l border-slate-800 flex flex-col p-6 gap-6 overflow-y-auto custom-scrollbar shrink-0">
+          <div onMouseDown={onMensajesPanelResize} className="w-1.5 shrink-0 cursor-col-resize bg-zinc-800/60 hover:bg-blue-500/60 transition-colors" title="Arrastrar para ajustar" />
+          <aside style={{ width: mensajesPanelWidth }} className="bg-zinc-900 border-l border-zinc-800 flex flex-col p-6 gap-6 overflow-y-auto custom-scrollbar shrink-0">
             <PanelServicio onActivarItem={activarItemListaCulto} />
           </aside>
         </div>
@@ -1350,21 +1367,21 @@ function Operador() {
       <div className="flex-1 flex flex-col overflow-hidden">
         
         {/* BARRA SUPERIOR UNIFICADA */}
-        <header className="bg-slate-900/50 backdrop-blur-md border-b border-slate-800 flex items-center px-6 py-3 gap-3">
+        <header className="bg-zinc-900/50 backdrop-blur-md border-b border-zinc-800 flex items-center px-6 py-3 gap-3">
           {activeTab === 'biblias' && (
             <div className="flex-1 flex flex-col max-w-xl">
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" size={18} />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" size={18} />
                 <input 
                   type="text" 
                   placeholder="Buscar en la Biblia..."
-                  className="w-full bg-slate-800/50 border border-slate-700 rounded-xl py-2 pl-10 pr-10 text-sm outline-none focus:border-blue-500 transition-all"
+                  className="w-full bg-zinc-800/50 border border-zinc-700 rounded-xl py-2 pl-10 pr-10 text-sm outline-none focus:border-blue-500 transition-all"
                   value={searchBiblia}
                   onChange={(e) => setSearchBiblia(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Escape') setSearchBiblia(''); }}
                 />
                 {searchBiblia && (
-                  <button onClick={() => setSearchBiblia('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white"><X size={16} /></button>
+                  <button onClick={() => setSearchBiblia('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white"><X size={16} /></button>
                 )}
               </div>
             </div>
@@ -1372,16 +1389,16 @@ function Operador() {
           {activeTab === 'images' && (
             <div className="flex-1 max-w-xl">
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" size={18} />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" size={18} />
                 <input 
                   type="text" 
                   placeholder="Filtrar imágenes por nombre..."
-                  className="w-full bg-slate-800/50 border border-slate-700 rounded-xl py-2 pl-10 pr-10 text-sm outline-none focus:border-blue-500 transition-all"
+                  className="w-full bg-zinc-800/50 border border-zinc-700 rounded-xl py-2 pl-10 pr-10 text-sm outline-none focus:border-blue-500 transition-all"
                   value={imageSearchTerm}
                   onChange={(e) => setImageSearchTerm(e.target.value)}
                 />
                 {imageSearchTerm && (
-                  <button onClick={() => setImageSearchTerm('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white"><X size={16} /></button>
+                  <button onClick={() => setImageSearchTerm('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white"><X size={16} /></button>
                 )}
               </div>
             </div>
@@ -1398,7 +1415,7 @@ function Operador() {
             <button
               onClick={() => setShowSettings(!showSettings)}
               title="Personalizar estilos"
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition ${showSettings ? 'bg-blue-600/20 border-blue-500/40 text-blue-300' : 'bg-slate-800/60 border-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'}`}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition ${showSettings ? 'bg-blue-600/20 border-blue-500/40 text-blue-300' : 'bg-zinc-800/60 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-700'}`}
             >
               <Sliders size={14} /> Estilos
             </button>
@@ -1406,13 +1423,13 @@ function Operador() {
               <button
                 onClick={() => { setShowAlertaPopover(!showAlertaPopover); if (!showAlertaPopover) setAlertaTextoInput(alertaEmergencia.texto); }}
                 title="Alerta de emergencia"
-                className={`p-2 rounded-lg border transition ${alertaEmergencia.visible ? 'bg-amber-500/20 border-amber-500/50 text-amber-300' : 'bg-slate-800/60 border-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'}`}
+                className={`p-2 rounded-lg border transition ${alertaEmergencia.visible ? 'bg-amber-500/20 border-amber-500/50 text-amber-300' : 'bg-zinc-800/60 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-700'}`}
               >
                 <Megaphone size={16} />
               </button>
               {showAlertaPopover && (
-                <div className="absolute right-0 top-12 z-50 w-72 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl p-3 space-y-2.5">
-                  <div className="text-xs font-bold text-slate-300 uppercase tracking-wider">Alerta de Emergencia</div>
+                <div ref={alertaPopoverRef} className="absolute right-0 top-full mt-2 w-88 bg-zinc-900 border border-zinc-700/80 shadow-2xl rounded-xl p-4 z-50 space-y-2.5">
+                  <div className="text-xs font-bold text-zinc-300 uppercase tracking-wider">Alerta de Emergencia</div>
                   <input
                     autoFocus
                     type="text"
@@ -1420,7 +1437,7 @@ function Operador() {
                     onChange={(e) => setAlertaTextoInput(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter') { setAlertaEmergencia({ visible: true, texto: alertaTextoInput }); setShowAlertaPopover(false); } else if (e.key === 'Escape') { setShowAlertaPopover(false); } }}
                     placeholder="Escribe la alerta..."
-                    className="w-full bg-slate-800/50 border border-slate-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-amber-500"
+                    className="w-full bg-zinc-800/50 border border-zinc-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-amber-500"
                   />
                   <div className="flex gap-2">
                     <button
@@ -1431,7 +1448,7 @@ function Operador() {
                     </button>
                     <button
                       onClick={() => { setAlertaEmergencia({ visible: false, texto: '' }); setAlertaTextoInput(''); setShowAlertaPopover(false); }}
-                      className="flex-1 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-xs font-bold transition"
+                      className="flex-1 py-2 bg-zinc-700 hover:bg-zinc-600 text-white rounded-lg text-xs font-bold transition"
                     >
                       Quitar
                     </button>
@@ -1439,18 +1456,18 @@ function Operador() {
                 </div>
               )}
             </div>
-            <div className="font-mono text-xs text-slate-400 tabular-nums select-none">{reloj}</div>
+            <div className="font-mono text-xs text-zinc-400 tabular-nums select-none">{reloj}</div>
             <button
               onClick={toggleText}
               title={showText ? 'Ocultar texto' : 'Mostrar texto'}
-              className={`p-2 rounded-lg border transition ${!showText ? 'bg-blue-600/20 border-blue-500/40 text-blue-300' : 'bg-slate-800/60 border-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'}`}
+              className={`p-2 rounded-lg border transition ${!showText ? 'bg-blue-600/20 border-blue-500/40 text-blue-300' : 'bg-zinc-800/60 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-700'}`}
             >
               <EyeOff size={16} />
             </button>
             <button
               onClick={toggleBlackout}
               title="Blackout"
-              className={`p-2 rounded-lg border transition ${isBlackout ? 'bg-red-600/20 border-red-500/40 text-red-400' : 'bg-slate-800/60 border-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'}`}
+              className={`p-2 rounded-lg border transition ${isBlackout ? 'bg-red-600/20 border-red-500/40 text-red-400' : 'bg-zinc-800/60 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-700'}`}
             >
               <Moon size={16} />
             </button>
@@ -1465,54 +1482,54 @@ function Operador() {
           {/* COLUMNA 1: EXPLORADOR DE LIBRERÍA */}
             {activeTab === 'canciones' && (
             <>
-            <aside style={{ width: cancionesListWidth }} className="shrink-0 bg-slate-900/30 border-r border-slate-800 flex flex-col z-10 relative">
-              <div className="p-4 border-b border-slate-800 flex items-center justify-between">
-                <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest">Canciones</h3>
-                <span className="text-[10px] bg-slate-800 px-2 py-0.5 rounded text-slate-400">{filteredList.items?.length || 0}</span>
+            <aside className="w-80 min-w-[300px] flex-shrink-0 flex flex-col border-r border-zinc-800/80 bg-zinc-900/30 z-10 relative">
+              <div className="p-4 border-b border-zinc-800 flex items-center justify-between">
+                <h3 className="text-xs font-bold text-zinc-500 uppercase tracking-widest">Canciones</h3>
+                <span className="text-[10px] bg-zinc-800 px-2 py-0.5 rounded text-zinc-400">{filteredList.items?.length || 0}</span>
               </div>
 
               {/* BARRA DE HERRAMIENTAS DE FILTRO */}
-              <div className="p-3 border-b border-slate-800 space-y-2">
+              <div className="p-3 border-b border-zinc-800 space-y-2">
                 <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" size={15} />
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" size={15} />
                   <input
                     type="text"
                     placeholder="Buscar por título o texto..."
-                    className="w-full h-8 bg-slate-900/80 border border-slate-800 rounded-lg pl-9 pr-8 text-xs outline-none focus:border-blue-500 transition-all"
+                    className="w-full h-8 bg-zinc-900/80 border border-zinc-800 rounded-lg pl-9 pr-8 text-xs outline-none focus:border-blue-500 transition-all"
                     value={searchCanciones}
                     onChange={(e) => setSearchCanciones(e.target.value)}
                   />
                   {searchCanciones && (
-                    <button onClick={() => setSearchCanciones('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white"><X size={14} /></button>
+                    <button onClick={() => setSearchCanciones('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white"><X size={14} /></button>
                   )}
                 </div>
 
                 {/* Himnario + acciones de gestión */}
                 <div className="flex gap-1.5 items-center">
-                  <select value={selectedSongbook} onChange={e => setSelectedSongbook(e.target.value)} title="Himnario" className="flex-1 min-w-0 h-8 text-xs rounded-lg bg-slate-900/80 border border-slate-800 px-2 outline-none focus:border-blue-500 transition">
+                  <select value={selectedSongbook} onChange={e => setSelectedSongbook(e.target.value)} title="Himnario" className="flex-1 min-w-0 h-8 text-xs rounded-lg bg-zinc-900/80 border border-zinc-800 px-2 outline-none focus:border-blue-500 transition">
                     <option value="Todas">Todas</option>
                     <option value="Local">Local</option>
                     {(songbooks || []).map(b => <option key={b.name} value={b.name}>{b.name}</option>)}
                   </select>
-                  <button onClick={crearHimnario} className="h-8 px-2 inline-flex items-center gap-1 rounded-lg bg-slate-800/70 border border-slate-700 text-xs text-slate-300 hover:text-white hover:bg-slate-700 transition shrink-0" title="Nuevo himnario">
+                  <button onClick={crearHimnario} className="h-8 px-2 inline-flex items-center gap-1 rounded-lg bg-zinc-800/70 border border-zinc-700 text-xs text-zinc-300 hover:text-white hover:bg-zinc-700 transition shrink-0" title="Nuevo himnario">
                     <Plus size={13} /> Himnario
                   </button>
-                  <button onClick={() => eliminarHimnario(selectedSongbook)} disabled={selectedSongbook === 'Todas' || selectedSongbook === 'Local'} className="h-8 w-8 inline-flex items-center justify-center rounded-lg bg-slate-800/70 border border-slate-800 text-slate-400 hover:text-red-400 hover:border-red-500/40 transition shrink-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-slate-400 disabled:hover:border-slate-800" title="Eliminar himnario">
+                  <button onClick={() => eliminarHimnario(selectedSongbook)} disabled={selectedSongbook === 'Todas' || selectedSongbook === 'Local'} className="h-8 w-8 inline-flex items-center justify-center rounded-lg bg-zinc-800/70 border border-zinc-800 text-zinc-400 hover:text-red-400 hover:border-red-500/40 transition shrink-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-zinc-400 disabled:hover:border-zinc-800" title="Eliminar himnario">
                     <Trash2 size={14} />
                   </button>
                 </div>
 
                 {/* Tono + Estilo + acciones */}
                 <div className="flex gap-1.5 items-center">
-                  <select value={selectedTone} onChange={e => setSelectedTone(e.target.value)} className="flex-1 min-w-0 h-8 text-xs rounded-lg bg-slate-900/80 border border-slate-800 px-2 outline-none focus:border-blue-500 transition">
+                  <select value={selectedTone} onChange={e => setSelectedTone(e.target.value)} className="flex-1 min-w-0 h-8 text-xs rounded-lg bg-zinc-900/80 border border-zinc-800 px-2 outline-none focus:border-blue-500 transition">
                     <option value="">Tono</option>
                     {toneOptions.map(t => <option key={t} value={t}>{t}</option>)}
                   </select>
-                  <select value={selectedStyle} onChange={e => setSelectedStyle(e.target.value)} className="flex-1 min-w-0 h-8 text-xs rounded-lg bg-slate-900/80 border border-slate-800 px-2 outline-none focus:border-blue-500 transition">
+                  <select value={selectedStyle} onChange={e => setSelectedStyle(e.target.value)} className="flex-1 min-w-0 h-8 text-xs rounded-lg bg-zinc-900/80 border border-zinc-800 px-2 outline-none focus:border-blue-500 transition">
                     <option value="">Género</option>
                     {styleOptions.map(s => <option key={s} value={s}>{s}</option>)}
                   </select>
-                  <button onClick={() => { setSearchCanciones(''); setSelectedTone(''); setSelectedStyle(''); }} className="h-8 w-8 inline-flex items-center justify-center rounded-lg bg-slate-800/70 border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 transition shrink-0" title="Limpiar filtros">
+                  <button onClick={() => { setSearchCanciones(''); setSelectedTone(''); setSelectedStyle(''); }} className="h-8 w-8 inline-flex items-center justify-center rounded-lg bg-zinc-800/70 border border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-700 transition shrink-0" title="Limpiar filtros">
                     <X size={15} />
                   </button>
                   <button onClick={() => { setEditingSongIndex(null); setEditingSongId(null); setSongTitle(''); setSongLyrics(''); setShowForm(true); }} className="h-8 w-8 inline-flex items-center justify-center rounded-lg bg-green-600 text-white hover:bg-green-500 transition shrink-0" title="Nueva canción">
@@ -1523,8 +1540,8 @@ function Operador() {
 
               <div ref={songsScrollRef} onScroll={handleSongsScroll} className="flex-1 overflow-y-auto custom-scrollbar">
                 <table className="w-full text-sm">
-                  <thead className="sticky top-0 bg-slate-900 z-10">
-                    <tr className="text-[10px] uppercase tracking-wider text-slate-400 text-left border-b border-slate-700">
+                  <thead className="sticky top-0 bg-zinc-900 z-10">
+                    <tr className="text-[10px] uppercase tracking-wider text-zinc-400 text-left border-b border-zinc-700">
                       <th className="px-2.5 py-1.5 font-semibold w-full">Canción</th>
                       <th className="px-2.5 py-1.5 font-semibold text-center whitespace-nowrap">Tono</th>
                       <th className="px-2.5 py-1.5 font-semibold text-right whitespace-nowrap">Género</th>
@@ -1535,26 +1552,26 @@ function Operador() {
                       {(filteredList.items || []).slice(0, visibleCount).map((song, i) => {
                         const selected = cancionSeleccionada?.id === song.id;
                         return (
-                          <tr key={song.id || i} onClick={() => { setCancionSeleccionada(song); setShowForm(false); }} className={`border-b border-slate-800/50 transition-colors cursor-pointer ${selected ? 'bg-blue-600' : 'text-slate-200 hover:bg-slate-800'}`}>
+                          <tr key={song.id || i} onClick={() => { setCancionSeleccionada(song); setShowForm(false); }} className={`border-b border-zinc-800/50 transition-colors cursor-pointer ${selected ? 'bg-blue-600/25 border-l-4 border-blue-500 text-blue-200' : 'text-zinc-200 hover:bg-zinc-800'}`}>
                             <td className="px-2.5 py-1.5">
                               <div className={`font-medium text-[13px] leading-snug whitespace-normal break-words line-clamp-2 ${selected ? 'text-white' : ''}`}>{song.titulo || song.ti || 'Sin título'}</div>
-                              <div className={`text-[10px] truncate ${selected ? 'text-blue-100/80' : 'text-slate-400'}`}>{song.autor}</div>
+                              <div className={`text-[10px] truncate ${selected ? 'text-blue-100/80' : 'text-zinc-400'}`}>{song.autor}</div>
                             </td>
                             <td className="px-2.5 py-1.5 text-center">
                               {song.tono ? (
                                 <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold border ${selected ? 'bg-white/15 text-white border-white/30' : 'bg-blue-500/15 text-blue-300 border-blue-500/20'}`}>{song.tono}</span>
                               ) : (
-                                <span className="text-slate-600">—</span>
+                                <span className="text-zinc-600">—</span>
                               )}
                             </td>
-                            <td className={`px-2.5 py-1.5 text-right whitespace-nowrap ${selected ? 'text-blue-100' : 'text-slate-300'}`}>
+                            <td className={`px-2.5 py-1.5 text-right whitespace-nowrap ${selected ? 'text-blue-100' : 'text-zinc-300'}`}>
                               {generoDeCancion(song) && (
-                                <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-medium ${selected ? 'bg-white/15 text-white' : 'bg-slate-700/50 text-slate-300'}`}>{generoDeCancion(song)}</span>
+                                <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-medium ${selected ? 'bg-white/15 text-white' : 'bg-zinc-700/50 text-zinc-300'}`}>{generoDeCancion(song)}</span>
                               )}
                             </td>
                             <td className="w-20 px-2.5 py-1.5 text-right whitespace-nowrap">
-                              <button onClick={(e) => { e.stopPropagation(); handleEditClick(song); }} className="text-slate-400 hover:text-blue-300 p-1.5 rounded-full mr-1" title="Editar canción"><Pencil size={14} /></button>
-                              <button onClick={(e) => { e.stopPropagation(); handleDeleteSong(song); }} className="text-slate-400 hover:text-red-400 p-1.5 rounded-full" title="Eliminar canción"><Trash2 size={14} /></button>
+                              <button onClick={(e) => { e.stopPropagation(); handleEditClick(song); }} className="text-zinc-400 hover:text-blue-300 p-1.5 rounded-full mr-1" title="Editar canción"><Pencil size={14} /></button>
+                              <button onClick={(e) => { e.stopPropagation(); handleDeleteSong(song); }} className="text-zinc-400 hover:text-red-400 p-1.5 rounded-full" title="Eliminar canción"><Trash2 size={14} /></button>
                             </td>
                           </tr>
                         );
@@ -1562,26 +1579,25 @@ function Operador() {
                     </tbody>
                   </table>
                 {(filteredList.items || []).length === 0 && (
-                  <div className="text-xs text-slate-500 italic p-4">No hay canciones que coincidan con esta búsqueda.</div>
+                  <div className="text-xs text-zinc-500 italic p-4">No hay canciones que coincidan con esta búsqueda.</div>
                 )}
               </div>
             </aside>
-            <div onMouseDown={onCancionesListResize} className="w-1.5 shrink-0 cursor-col-resize bg-slate-800/60 hover:bg-blue-500/60 transition-colors" title="Arrastrar para ajustar" />
             </>
           )}
 
           {activeTab === 'biblias' && (
-            <aside className="w-80 bg-slate-900/30 border-r border-slate-800 flex flex-col z-10 relative">
-              <div className="p-4 border-b border-slate-800 flex items-center justify-between">
-                <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest">Biblia</h3>
-                <span className="text-[10px] bg-slate-800 px-2 py-0.5 rounded text-slate-400">
+            <aside className="w-80 bg-zinc-900/30 border-r border-zinc-800 flex flex-col z-10 relative">
+              <div className="p-4 border-b border-zinc-800 flex items-center justify-between">
+                <h3 className="text-xs font-bold text-zinc-500 uppercase tracking-widest">Biblia</h3>
+                <span className="text-[10px] bg-zinc-800 px-2 py-0.5 rounded text-zinc-400">
                   {filteredList.isSearch ? `${filteredList.items?.length || 0} resultados` : oldTestamentBooks.length + newTestamentBooks.length}
                 </span>
               </div>
               {filteredList.isSearch ? (
                 <div className="flex-1 overflow-y-auto p-2 custom-scrollbar space-y-1">
                   {(filteredList.items || []).length === 0 ? (
-                    <div className="text-xs text-slate-500 italic p-4">Sin resultados para «{searchBiblia}».</div>
+                    <div className="text-xs text-zinc-500 italic p-4">Sin resultados para «{searchBiblia}».</div>
                   ) : (
                     (filteredList.items || []).map((r, i) => (
                       <button
@@ -1592,36 +1608,36 @@ function Operador() {
                           setPendingVerse(r.numero);
                           enviarTexto(r.texto, `${r.libro} ${r.capitulo}:${r.numero}`);
                         }}
-                        className="w-full text-left p-3 rounded-xl hover:bg-slate-800 transition"
+                        className="w-full text-left p-3 rounded-xl hover:bg-zinc-800 transition"
                       >
                         <div className="text-xs font-semibold text-blue-300">{r.libro} {r.capitulo}:{r.numero}</div>
-                        <div className="text-[13px] text-slate-300 mt-1 leading-relaxed" dangerouslySetInnerHTML={{ __html: highlightMatch(String(r.texto || '').slice(0, 160), debouncedSearchBiblia) }} />
+                        <div className="text-[13px] text-zinc-300 mt-1 leading-relaxed" dangerouslySetInnerHTML={{ __html: highlightMatch(String(r.texto || '').slice(0, 160), debouncedSearchBiblia) }} />
                       </button>
                     ))
                   )}
                 </div>
               ) : (
                 <div className="flex-1 overflow-y-auto p-3 custom-scrollbar">
-                  <div className="text-xs font-semibold uppercase tracking-[0.3em] text-slate-400 mb-3">Antiguo Testamento</div>
+                  <div className="text-xs font-semibold uppercase tracking-[0.3em] text-zinc-400 mb-3">Antiguo Testamento</div>
                   <div className="space-y-1">
                     {oldTestamentBooks.map((b, i) => (
                       <button
                         key={`ot-${i}`}
                         onClick={() => { setSelectedBook(b.book); setSelectedChapter(1); setSelectedVerse(1); setSearchBiblia(''); }}
-                        className={`w-full text-left p-3 rounded-xl transition-all ${selectedBook === b.book ? 'bg-slate-800 text-blue-300 font-semibold' : 'text-slate-400 hover:bg-slate-800'}`}
+                        className={`w-full text-left p-3 rounded-xl transition-all ${selectedBook === b.book ? 'bg-zinc-800 text-blue-300 font-semibold' : 'text-zinc-400 hover:bg-zinc-800'}`}
                       >
                         {b.book}
                       </button>
                     ))}
                   </div>
 
-                  <div className="mt-4 text-xs font-semibold uppercase tracking-[0.3em] text-slate-400 mb-3">Nuevo Testamento</div>
+                  <div className="mt-4 text-xs font-semibold uppercase tracking-[0.3em] text-zinc-400 mb-3">Nuevo Testamento</div>
                   <div className="space-y-1">
                     {newTestamentBooks.map((b, i) => (
                       <button
                         key={`nt-${i}`}
                         onClick={() => { setSelectedBook(b.book); setSelectedChapter(1); setSelectedVerse(1); setSearchBiblia(''); }}
-                        className={`w-full text-left p-3 rounded-xl transition-all ${selectedBook === b.book ? 'bg-slate-800 text-blue-300 font-semibold' : 'text-slate-400 hover:bg-slate-800'}`}
+                        className={`w-full text-left p-3 rounded-xl transition-all ${selectedBook === b.book ? 'bg-zinc-800 text-blue-300 font-semibold' : 'text-zinc-400 hover:bg-zinc-800'}`}
                       >
                         {b.book}
                       </button>
@@ -1633,14 +1649,14 @@ function Operador() {
           )}
 
           {activeTab === 'images' && (
-            <aside className="w-72 shrink-0 bg-slate-900/30 border-r border-slate-800 flex flex-col z-10 relative">
-              <div className="p-4 border-b border-slate-800 flex items-center justify-between">
-                <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest">Carpetas</h3>
-                <button onClick={importImages} title="Subir archivos a la carpeta activa" className="p-1.5 rounded-lg bg-slate-800 hover:bg-blue-600 text-slate-300 hover:text-white transition"><Plus size={15} /></button>
+            <aside className="w-72 shrink-0 bg-zinc-900/30 border-r border-zinc-800 flex flex-col z-10 relative">
+              <div className="p-4 border-b border-zinc-800 flex items-center justify-between">
+                <h3 className="text-xs font-bold text-zinc-500 uppercase tracking-widest">Carpetas</h3>
+                <button onClick={importImages} title="Subir archivos a la carpeta activa" className="p-1.5 rounded-lg bg-zinc-800 hover:bg-blue-600 text-zinc-300 hover:text-white transition"><Plus size={15} /></button>
               </div>
 
               {/* Nueva carpeta */}
-              <div className="p-3 border-b border-slate-800">
+              <div className="p-3 border-b border-zinc-800">
                 <div className="flex gap-2">
                   <input
                     type="text"
@@ -1648,7 +1664,7 @@ function Operador() {
                     value={nuevaCarpeta}
                     onChange={(e) => setNuevaCarpeta(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); crearCarpeta(); } }}
-                    className="flex-1 min-w-0 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-xs outline-none focus:border-blue-500 transition"
+                    className="flex-1 min-w-0 bg-zinc-800 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs outline-none focus:border-blue-500 transition"
                   />
                   <button onClick={crearCarpeta} className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-bold transition" title="Crear carpeta">
                     <Plus size={14} />
@@ -1660,7 +1676,7 @@ function Operador() {
                 {/* Carpeta fija del sistema */}
                 <button
                   onClick={() => setImageCategoryFilter('🎨 Fondos Sólidos')}
-                  className={`w-full flex items-center gap-2 p-2.5 rounded-xl transition ${imageCategoryFilter === '🎨 Fondos Sólidos' ? 'bg-blue-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}
+                  className={`w-full flex items-center gap-2 p-2.5 rounded-xl transition ${imageCategoryFilter === '🎨 Fondos Sólidos' ? 'bg-blue-600 text-white' : 'text-zinc-300 hover:bg-zinc-800'}`}
                 >
                   <Palette size={16} className="shrink-0" />
                   <span className="text-sm font-semibold truncate">🎨 Fondos Sólidos</span>
@@ -1670,7 +1686,7 @@ function Operador() {
                 {/* Carpeta "Todas" */}
                 <button
                   onClick={() => setImageCategoryFilter('Todas')}
-                  className={`w-full flex items-center gap-2 p-2.5 rounded-xl transition ${imageCategoryFilter === 'Todas' ? 'bg-blue-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}
+                  className={`w-full flex items-center gap-2 p-2.5 rounded-xl transition ${imageCategoryFilter === 'Todas' ? 'bg-blue-600 text-white' : 'text-zinc-300 hover:bg-zinc-800'}`}
                 >
                   <Image size={16} className="shrink-0" />
                   <span className="text-sm font-semibold truncate">Todas las imágenes</span>
@@ -1679,7 +1695,7 @@ function Operador() {
 
                 {/* Carpetas del usuario */}
                 {carpetas.filter(c => c !== 'Todas' && c !== '🎨 Fondos Sólidos').map((nombre) => (
-                  <div key={nombre} className={`group rounded-xl transition ${imageCategoryFilter === nombre ? 'bg-blue-600/20' : 'hover:bg-slate-800'}`}>
+                  <div key={nombre} className={`group rounded-xl transition ${imageCategoryFilter === nombre ? 'bg-blue-600/20' : 'hover:bg-zinc-800'}`}>
                     {editandoCarpeta === nombre ? (
                       <div className="flex items-center gap-1 p-1">
                         <input
@@ -1688,7 +1704,7 @@ function Operador() {
                           onChange={(e) => setRenombreCarpeta(e.target.value)}
                           onKeyDown={(e) => { if (e.key === 'Enter') confirmarRenombrarCarpeta(); if (e.key === 'Escape') setEditandoCarpeta(null); }}
                           autoFocus
-                          className="flex-1 min-w-0 bg-slate-900 border border-blue-500 rounded-lg px-2 py-1 text-xs outline-none"
+                          className="flex-1 min-w-0 bg-zinc-900 border border-blue-500 rounded-lg px-2 py-1 text-xs outline-none"
                         />
                         <button onClick={confirmarRenombrarCarpeta} className="px-2 py-1 text-xs font-bold text-green-400 hover:text-green-300" title="Guardar">✓</button>
                       </div>
@@ -1696,14 +1712,14 @@ function Operador() {
                       <div className="flex items-center">
                         <button
                           onClick={() => setImageCategoryFilter(nombre)}
-                          className={`flex-1 min-w-0 flex items-center gap-2 p-2.5 rounded-l-xl text-left transition ${imageCategoryFilter === nombre ? 'text-white font-semibold' : 'text-slate-300'}`}
+                          className={`flex-1 min-w-0 flex items-center gap-2 p-2.5 rounded-l-xl text-left transition ${imageCategoryFilter === nombre ? 'text-white font-semibold' : 'text-zinc-300'}`}
                         >
                           <Image size={16} className="shrink-0" />
                           <span className="text-sm truncate">{nombre}</span>
                           <span className="ml-auto text-[10px] opacity-60">{conteoPorCarpeta[nombre] || 0}</span>
                         </button>
-                        <button onClick={() => { setEditandoCarpeta(nombre); setRenombreCarpeta(nombre); }} title="Renombrar carpeta" className="p-1.5 text-slate-400 hover:text-blue-300 transition"><Pencil size={13} /></button>
-                        <button onClick={() => eliminarCarpeta(nombre)} title="Eliminar carpeta" className="p-1.5 text-slate-400 hover:text-red-400 transition"><Trash2 size={13} /></button>
+                        <button onClick={() => { setEditandoCarpeta(nombre); setRenombreCarpeta(nombre); }} title="Renombrar carpeta" className="p-1.5 text-zinc-400 hover:text-blue-300 transition"><Pencil size={13} /></button>
+                        <button onClick={() => eliminarCarpeta(nombre)} title="Eliminar carpeta" className="p-1.5 text-zinc-400 hover:text-red-400 transition"><Trash2 size={13} /></button>
                       </div>
                     )}
                   </div>
@@ -1713,15 +1729,15 @@ function Operador() {
           )}
 
           {/* COLUMNA 2: SELECTOR DE CONTENIDO (VERSÍCULOS/ESTROFAS) */}
-          <section className="flex-1 bg-slate-900/10 flex flex-col min-w-0">
+          <section className="flex-1 min-w-0 flex flex-col overflow-x-hidden bg-zinc-900/10">
             {activeTab !== 'canciones' && (
-            <div className="p-4 border-b border-slate-800 flex flex-col gap-3 bg-slate-900/30">
+            <div className="p-4 border-b border-zinc-800 flex flex-col gap-3 bg-zinc-900/30">
               {activeTab === 'images' ? (
                 <div className="flex items-center justify-between gap-3">
                   <h2 className="text-base font-semibold text-white truncate">
                     {imageCategoryFilter === 'Todas' ? 'Todas las imágenes' : imageCategoryFilter === '🎨 Fondos Sólidos' ? '🎨 Fondos Sólidos' : `📁 ${imageCategoryFilter}`}
                   </h2>
-                  <span className="text-xs text-slate-400 shrink-0 ml-auto">
+                  <span className="text-xs text-zinc-400 shrink-0 ml-auto">
                     {imageCategoryFilter === '🎨 Fondos Sólidos' ? `${FONDOS_SOLIDOS.length} colores` : `${filteredImages.length} archivos`}
                   </span>
                 </div>
@@ -1731,20 +1747,20 @@ function Operador() {
                     <h2 className="text-base font-semibold text-white leading-snug whitespace-normal break-words">
                       {selectedBook}
                     </h2>
-                    <p className="text-[10px] text-slate-500 uppercase mt-1 tracking-wider truncate">
+                    <p className="text-[10px] text-zinc-500 uppercase mt-1 tracking-wider truncate">
                       {`Capítulo ${selectedChapter}`}
                     </p>
                   </div>
                   {activeTab === 'biblias' && (
                     <div className="flex flex-wrap gap-2 items-center">
-                      <div className="text-[10px] uppercase tracking-[0.3em] text-slate-500">Testamento:</div>
-                      <div className="text-[10px] px-2 py-1 rounded-full bg-slate-800 text-slate-300">
+                      <div className="text-[10px] uppercase tracking-[0.3em] text-zinc-500">Testamento:</div>
+                      <div className="text-[10px] px-2 py-1 rounded-full bg-zinc-800 text-zinc-300">
                         {ntBooks.has(selectedBook) ? 'Nuevo Testamento' : 'Antiguo Testamento'}
                       </div>
                       <select 
                         value={selectedChapter}
                         onChange={(e) => setSelectedChapter(Number(e.target.value))}
-                        className="bg-slate-800 border border-slate-700 rounded-lg text-xs p-1 outline-none"
+                        className="bg-zinc-800 border border-zinc-700 rounded-lg text-xs p-1 outline-none"
                       >
                         {bibliaData.find(b => b.book === selectedBook)?.chapters?.map(c => (
                           <option key={c.chapter} value={c.chapter}>Cap. {c.chapter}</option>
@@ -1753,7 +1769,7 @@ function Operador() {
                       <select
                         value={selectedVerse}
                         onChange={(e) => setSelectedVerse(Number(e.target.value))}
-                        className="bg-slate-800 border border-slate-700 rounded-lg text-xs p-1 outline-none"
+                        className="bg-zinc-800 border border-zinc-700 rounded-lg text-xs p-1 outline-none"
                       >
                         {currentChapterVerses.map((_, idx) => (
                           <option key={idx} value={idx + 1}>V. {idx + 1}</option>
@@ -1772,7 +1788,7 @@ function Operador() {
                   {imageCategoryFilter === '🎨 Fondos Sólidos' ? (
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
                       {FONDOS_SOLIDOS.map((c, i) => (
-                        <div key={i} className="rounded-2xl overflow-hidden border border-slate-700 bg-slate-800/40 hover:border-slate-500 transition">
+                        <div key={i} className="rounded-2xl overflow-hidden border border-zinc-700 bg-zinc-800/40 hover:border-zinc-500 transition">
                           <button
                             onClick={() => usarColorFondo(c)}
                             className="w-full h-24 cursor-pointer"
@@ -1780,8 +1796,8 @@ function Operador() {
                             title="Usar como fondo"
                           />
                           <div className="p-2">
-                            <div className="text-xs font-semibold text-slate-200 truncate">{c.nombre}</div>
-                            <div className="text-[10px] text-slate-400 truncate uppercase">{c.color}</div>
+                            <div className="text-xs font-semibold text-zinc-200 truncate">{c.nombre}</div>
+                            <div className="text-[10px] text-zinc-400 truncate uppercase">{c.color}</div>
                             <button onClick={() => usarColorFondo(c)} className="w-full inline-flex items-center justify-center gap-1 px-2 py-1.5 mt-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold transition"><Image size={12} /> Usar de Fondo</button>
                           </div>
                         </div>
@@ -1790,17 +1806,17 @@ function Operador() {
                   ) : (
                     <>
                       {filteredImages.length === 0 ? (
-                        <div className="p-8 rounded-3xl bg-slate-800/40 border border-slate-700 text-slate-400 text-center">
+                        <div className="p-8 rounded-3xl bg-zinc-800/40 border border-zinc-700 text-zinc-400 text-center">
                           <p className="text-sm">No hay archivos en esta carpeta.</p>
-                          <p className="text-xs mt-1 text-slate-500">Usa «Subir Archivos» para importar fotos o videos.</p>
+                          <p className="text-xs mt-1 text-zinc-500">Usa «Subir Archivos» para importar fotos o videos.</p>
                         </div>
                       ) : (
                         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
                           {filteredImages.map((img, i) => (
-                            <div key={i} className={`group relative rounded-2xl overflow-hidden border transition ${selectedImage?.filename === img.filename ? 'border-blue-500 ring-2 ring-blue-500/40' : 'border-slate-700 hover:border-slate-500'} bg-slate-800/40`}>
+                            <div key={i} className={`group relative rounded-2xl overflow-hidden border transition ${selectedImage?.filename === img.filename ? 'border-blue-500 ring-2 ring-blue-500/40' : 'border-zinc-700 hover:border-zinc-500'} bg-zinc-800/40`}>
                               <button
                                 onClick={() => setSelectedImage(img)}
-                                className="w-full aspect-video bg-slate-950 flex items-center justify-center overflow-hidden cursor-pointer"
+                                className="w-full aspect-video bg-zinc-950 flex items-center justify-center overflow-hidden cursor-pointer"
                                 title={img.filename}
                               >
                                 <img src={imageUrl(img)} alt={img.filename} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200" />
@@ -1813,8 +1829,8 @@ function Operador() {
                                 <Trash2 size={14} />
                               </button>
                               <div className="p-2">
-                                <div className="text-xs font-semibold text-slate-200 truncate" title={img.filename}>{img.filename}</div>
-                                <div className="text-[10px] text-slate-400 truncate mt-0.5">{img.category || 'Uncategorized'}</div>
+                                <div className="text-xs font-semibold text-zinc-200 truncate" title={img.filename}>{img.filename}</div>
+                                <div className="text-[10px] text-zinc-400 truncate mt-0.5">{img.category || 'Uncategorized'}</div>
                                 <button onClick={() => useImageAsBackground(img)} className="w-full inline-flex items-center justify-center gap-1 px-2 py-1.5 mt-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold transition"><Image size={12} /> Usar de Fondo</button>
                               </div>
                             </div>
@@ -1825,54 +1841,54 @@ function Operador() {
                   )}
                 </div>
               ) : (showForm || editingSongIndex !== null) ? (
-                <div id="form-nueva-cancion" className="w-full bg-slate-800/20 rounded-2xl p-4 border border-slate-800 space-y-3">
+                <div id="form-nueva-cancion" className="w-full bg-zinc-800/20 rounded-2xl p-4 border border-zinc-800 space-y-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-bold text-slate-200 uppercase flex items-center gap-2"><Plus size={14}/> {editingSongIndex !== null ? 'Editar Alabanza' : 'Nueva Alabanza'}</h3>
-                    <button onClick={() => { setShowForm(false); setEditingSongIndex(null); }} className="text-slate-400 hover:text-white"><X size={18} /></button>
+                    <h3 className="text-xs font-bold text-zinc-200 uppercase flex items-center gap-2"><Plus size={14}/> {editingSongIndex !== null ? 'Editar Alabanza' : 'Nueva Alabanza'}</h3>
+                    <button onClick={() => { setShowForm(false); setEditingSongIndex(null); }} className="text-zinc-400 hover:text-white"><X size={18} /></button>
                   </div>
-                  <input value={songTitle} onChange={e => setSongTitle(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-sm outline-none" placeholder="Título..." />
+                  <input value={songTitle} onChange={e => setSongTitle(e.target.value)} className="w-full bg-zinc-950 border border-zinc-700 rounded-lg p-2.5 text-sm outline-none" placeholder="Título..." />
                   <div className="grid grid-cols-2 gap-2">
-                    <input value={songAuthor} onChange={e => setSongAuthor(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-sm outline-none" placeholder="Autor..." />
-                    <input value={songNote} onChange={e => setSongNote(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-sm outline-none" placeholder="Nota (Key)..." />
+                    <input value={songAuthor} onChange={e => setSongAuthor(e.target.value)} className="w-full bg-zinc-950 border border-zinc-700 rounded-lg p-2.5 text-sm outline-none" placeholder="Autor..." />
+                    <input value={songNote} onChange={e => setSongNote(e.target.value)} className="w-full bg-zinc-950 border border-zinc-700 rounded-lg p-2.5 text-sm outline-none" placeholder="Nota (Key)..." />
                   </div>
                   <div className="flex gap-2 items-center flex-wrap">
-                    <select value={selectedCategory} onChange={e => setSelectedCategory(e.target.value)} className="flex-1 min-w-[180px] bg-slate-950 border border-slate-700 rounded-lg p-2 text-sm outline-none">
+                    <select value={selectedCategory} onChange={e => setSelectedCategory(e.target.value)} className="flex-1 min-w-[180px] bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-sm outline-none">
                       {categories.map(c => <option key={c} value={c}>{c}</option>)}
                     </select>
-                    <select value={formDestination} onChange={e => setFormDestination(e.target.value)} className="w-44 bg-slate-950 border border-slate-700 rounded-lg p-2 text-sm outline-none">
+                    <select value={formDestination} onChange={e => setFormDestination(e.target.value)} className="w-44 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-sm outline-none">
                       <option value="Local">Local</option>
                       {(songbooks || []).map(b => <option key={b.name} value={b.name}>{b.name}</option>)}
                     </select>
                   </div>
-                  <textarea value={songLyrics} onChange={e => setSongLyrics(e.target.value)} rows={6} className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-sm outline-none resize-vertical" placeholder="Escribe la letra aquí (doble salto para estrofa)..." />
+                  <textarea value={songLyrics} onChange={e => setSongLyrics(e.target.value)} rows={6} className="w-full bg-zinc-950 border border-zinc-700 rounded-xl p-2.5 text-sm outline-none resize-vertical" placeholder="Escribe la letra aquí (doble salto para estrofa)..." />
                   <div className="flex gap-2 flex-wrap">
                     <button onClick={saveSong} disabled={!songTitle.trim() || !songLyrics.trim()} className="flex-1 min-w-[140px] py-2 bg-green-600 text-white rounded-lg font-semibold">{editingSongIndex !== null ? 'Actualizar' : 'Guardar'}</button>
-                    <button onClick={() => { setShowForm(false); setEditingSongIndex(null); }} className="py-2 px-4 bg-slate-700 rounded-lg">CERRAR</button>
+                    <button onClick={() => { setShowForm(false); setEditingSongIndex(null); }} className="py-2 px-4 bg-zinc-700 rounded-lg">CERRAR</button>
                   </div>
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0">
-                      <h1 className="text-base font-semibold text-white tracking-tight">{cancionSeleccionada?.titulo || 'Selecciona una canción'}</h1>
-                      <p className="text-xs text-slate-400 mt-1">{cancionSeleccionada?.autor || 'Autor desconocido'}</p>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <h1 className="text-xl font-bold text-zinc-100 truncate">{cancionSeleccionada?.titulo || 'Selecciona una canción'}</h1>
+                      <p className="text-xs text-zinc-400 mt-1 truncate">{cancionSeleccionada?.autor || 'Autor desconocido'}{cancionSeleccionada?.tono ? ` · ${cancionSeleccionada.tono}` : ''}</p>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex-shrink-0 flex gap-2">
                       {((activeTab === 'canciones' && cancionSeleccionada) || activeTab === 'biblias') && (
                         <button
                           onClick={agregarSeleccionActualALista}
                           title="Agregar a la lista de culto"
-                          className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs uppercase tracking-[0.18em] text-slate-200 hover:border-blue-500 hover:text-white transition"
+                          className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800/80 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-blue-500 hover:text-white transition whitespace-nowrap"
                         >
-                          <ListPlus size={14} /> Agregar a lista
+                          <ListPlus size={14} /> AGREGAR A LISTA
                         </button>
                       )}
                       {activeTab === 'canciones' && cancionSeleccionada && (
                         <button
                           onClick={() => handleEditClick(cancionSeleccionada)}
-                          className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs uppercase tracking-[0.24em] text-slate-200 hover:border-blue-500 hover:text-white transition"
+                          className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800/80 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-blue-500 hover:text-white transition whitespace-nowrap"
                         >
-                          <Pencil size={14} /> Editar letra
+                          <Pencil size={14} /> EDITAR LETRA
                         </button>
                       )}
                     </div>
@@ -1892,7 +1908,7 @@ function Operador() {
                               enviarTexto(item, `${selectedBook} ${selectedChapter}:${index + 1}`);
                             }
                           }}
-                          className={`relative w-full text-left p-3.5 rounded-2xl border-2 transition-all ${isOnAir ? 'border-emerald-400 bg-emerald-950/30 shadow-lg shadow-emerald-500/10' : isSelected ? 'border-blue-500/70 bg-blue-600/25 shadow-lg shadow-blue-500/5' : 'border-slate-700/80 bg-slate-800/40 hover:border-slate-500 hover:bg-slate-800/60'}`}
+                          className={`relative w-full text-left p-4 rounded-xl border transition-all ${isOnAir ? 'border-emerald-500/80 bg-emerald-950/20 ring-1 ring-emerald-500/50' : isSelected ? 'border-blue-500/70 bg-blue-600/25 shadow-lg shadow-blue-500/5' : 'border-zinc-700/80 bg-zinc-800/40 hover:border-zinc-500 hover:bg-zinc-800/60'}`}
                         >
                           {isOnAir && (
                             <span className="absolute top-2.5 right-2.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500 text-emerald-950 text-[9px] font-extrabold uppercase tracking-widest shadow">
@@ -1900,12 +1916,12 @@ function Operador() {
                               En pantalla
                             </span>
                           )}
-                          <div className="flex items-start gap-4">
-                            <span className="min-w-[28px] text-xs font-bold text-slate-400">{index + 1}</span>
+                          <div className={`flex items-start gap-4 ${isOnAir ? 'pr-20' : ''}`}>
+                            <span className="min-w-[28px] text-xs font-bold text-zinc-400">{index + 1}</span>
                             <div className="min-w-0">
-                              <p className="text-sm leading-relaxed text-slate-200 whitespace-pre-wrap">{item}</p>
+                              <p className="text-sm leading-relaxed text-zinc-200 whitespace-pre-wrap">{item}</p>
                               {activeTab === 'canciones' && (
-                                <span className="text-[10px] uppercase tracking-[0.3em] text-slate-500 mt-3 block">Estrofa {index + 1}</span>
+                                <span className="text-[10px] uppercase tracking-[0.3em] text-zinc-500 mt-3 block">Estrofa {index + 1}</span>
                               )}
                             </div>
                           </div>
@@ -1913,9 +1929,9 @@ function Operador() {
                       );
                     })
                   ) : (
-                    <div className="p-5 rounded-3xl bg-slate-800/40 border border-slate-700 text-slate-400">
+                    <div className="p-5 rounded-3xl bg-zinc-800/40 border border-zinc-700 text-zinc-400">
                       {selectedSongLyrics ? (
-                        <div className="whitespace-pre-wrap text-sm leading-relaxed text-slate-200">{selectedSongLyrics}</div>
+                        <div className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-200">{selectedSongLyrics}</div>
                       ) : (
                         'No hay letra disponible para esta canción.'
                       )}
@@ -1927,7 +1943,7 @@ function Operador() {
           </section>
 
           {/* COLUMNA 3: CONTROL Y PROYECCIÓN */}
-          <aside className="w-80 bg-slate-900 border-l border-slate-800 flex flex-col p-4 gap-4 overflow-y-auto custom-scrollbar">
+          <aside className="w-88 min-w-[340px] flex-shrink-0 flex flex-col border-l border-zinc-800/80 bg-[#15171e] p-4 gap-4 overflow-y-auto custom-scrollbar">
 
             <PanelServicio cancionSeleccionada={cancionSeleccionada} onActivarItem={activarItemListaCulto} />
 
@@ -1939,70 +1955,70 @@ function Operador() {
 
       {/* Panel inferior: Opciones de Estilo */}
       {showSettings && (
-        <div className="absolute bottom-0 left-20 right-0 z-50 bg-slate-900/95 backdrop-blur-md border-t border-slate-700 p-4 flex flex-wrap items-center gap-x-6 gap-y-3 shadow-2xl">
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-300 uppercase tracking-wider">
+        <div className="absolute bottom-0 left-20 right-0 z-50 bg-zinc-900/95 backdrop-blur-md border-t border-zinc-700 p-4 flex flex-wrap items-center gap-x-6 gap-y-3 shadow-2xl">
+          <div className="flex items-center gap-2 text-xs font-bold text-zinc-300 uppercase tracking-wider">
             <Settings size={16} className="text-blue-400" />
             Opciones de Estilo
             <button
               onClick={() => setShowSettings(false)}
-              className="ml-2 p-1 rounded-md text-slate-500 hover:text-white hover:bg-slate-800 transition"
+              className="ml-2 p-1 rounded-md text-zinc-500 hover:text-white hover:bg-zinc-800 transition"
               title="Cerrar panel de estilos"
             >
               <X size={14} />
             </button>
           </div>
 
-          <label className="flex flex-col gap-1 text-xs text-slate-400 uppercase tracking-wider">
+          <label className="flex flex-col gap-1 text-xs text-zinc-400 uppercase tracking-wider">
             Fuente
-            <select value={fuente} onChange={(e) => setEstado({ fuente: e.target.value })} className="bg-slate-800 border border-slate-700 rounded-lg p-1.5 text-xs text-white outline-none">
+            <select value={fuente} onChange={(e) => setEstado({ fuente: e.target.value })} className="bg-zinc-800 border border-zinc-700 rounded-lg p-1.5 text-xs text-white outline-none">
               {FUENTES.map((f) => <option key={f} value={f}>{f.split(',')[0]}</option>)}
             </select>
           </label>
 
-          <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+          <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
             <input type="checkbox" checked={negrita} onChange={(e) => setEstado({ negrita: e.target.checked })} className="accent-blue-500" />
             Negrita
           </label>
-          <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+          <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
             <input type="checkbox" checked={autoSize} onChange={(e) => setEstado({ autoSize: e.target.checked })} className="accent-blue-500" />
             Tamaño Automático
           </label>
-          <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+          <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
             <input type="checkbox" checked={mayusculas} onChange={(e) => setEstado({ mayusculas: e.target.checked })} className="accent-blue-500" />
             Siempre Mayúsculas
           </label>
 
-          <label className="flex flex-col gap-1 text-xs text-slate-400 uppercase tracking-wider">
+          <label className="flex flex-col gap-1 text-xs text-zinc-400 uppercase tracking-wider">
             Color de Texto
-            <input type="color" value={colorTexto} onChange={(e) => setEstado({ colorTexto: e.target.value })} className="w-9 h-8 rounded cursor-pointer bg-slate-800 border border-slate-700" />
+            <input type="color" value={colorTexto} onChange={(e) => setEstado({ colorTexto: e.target.value })} className="w-9 h-8 rounded cursor-pointer bg-zinc-800 border border-zinc-700" />
           </label>
-          <label className="flex flex-col gap-1 text-xs text-slate-400 uppercase tracking-wider">
+          <label className="flex flex-col gap-1 text-xs text-zinc-400 uppercase tracking-wider">
             Color de Sombra
-            <input type="color" value={colorSombra} onChange={(e) => setEstado({ colorSombra: e.target.value })} className="w-9 h-8 rounded cursor-pointer bg-slate-800 border border-slate-700" />
+            <input type="color" value={colorSombra} onChange={(e) => setEstado({ colorSombra: e.target.value })} className="w-9 h-8 rounded cursor-pointer bg-zinc-800 border border-zinc-700" />
           </label>
 
-          <label className="flex flex-col gap-1 text-xs text-slate-400 uppercase tracking-wider">
+          <label className="flex flex-col gap-1 text-xs text-zinc-400 uppercase tracking-wider">
             Margen Superior ({paddingSuperior}vh)
             <input type="range" min={2} max={20} value={paddingSuperior} onChange={(e) => setEstado({ paddingSuperior: Number(e.target.value) })} className="w-32 accent-blue-500" />
           </label>
-          <label className="flex flex-col gap-1 text-xs text-slate-400 uppercase tracking-wider">
+          <label className="flex flex-col gap-1 text-xs text-zinc-400 uppercase tracking-wider">
             Margen Lateral ({paddingLateral}vw)
             <input type="range" min={2} max={20} value={paddingLateral} onChange={(e) => setEstado({ paddingLateral: Number(e.target.value) })} className="w-32 accent-blue-500" />
           </label>
 
-          <div className="flex items-center gap-3 text-xs text-slate-400 uppercase tracking-wider">
-            <span className="font-bold text-slate-300">Contorno</span>
+          <div className="flex items-center gap-3 text-xs text-zinc-400 uppercase tracking-wider">
+            <span className="font-bold text-zinc-300">Contorno</span>
             <input type="range" min={0} max={4} step={1} value={strokeWidth} onChange={(e) => setEstado({ strokeWidth: Number(e.target.value) })} className="w-24 accent-blue-500" />
-            <span className="normal-case text-slate-300 tabular-nums">{strokeWidth}px</span>
-            <input type="color" value={strokeColor} onChange={(e) => setEstado({ strokeColor: e.target.value })} className="w-7 h-6 rounded cursor-pointer bg-slate-800 border border-slate-700" title="Color del contorno" />
+            <span className="normal-case text-zinc-300 tabular-nums">{strokeWidth}px</span>
+            <input type="color" value={strokeColor} onChange={(e) => setEstado({ strokeColor: e.target.value })} className="w-7 h-6 rounded cursor-pointer bg-zinc-800 border border-zinc-700" title="Color del contorno" />
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-slate-400 uppercase tracking-wider">
-            <span className="font-bold text-slate-300">Vertical</span>
-            <div className="flex rounded-lg overflow-hidden border border-slate-700">
-              <button type="button" onClick={() => setEstado({ alineacionVertical: 'top' })} className={`px-2.5 py-1.5 text-xs transition ${alineacionVertical === 'top' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'}`}>Arriba</button>
-              <button type="button" onClick={() => setEstado({ alineacionVertical: 'center' })} className={`px-2.5 py-1.5 text-xs transition ${alineacionVertical === 'center' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'}`}>Centro</button>
-              <button type="button" onClick={() => setEstado({ alineacionVertical: 'bottom' })} className={`px-2.5 py-1.5 text-xs transition ${alineacionVertical === 'bottom' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'}`}>Abajo</button>
+          <div className="flex items-center gap-2 text-xs text-zinc-400 uppercase tracking-wider">
+            <span className="font-bold text-zinc-300">Vertical</span>
+            <div className="flex rounded-lg overflow-hidden border border-zinc-700">
+              <button type="button" onClick={() => setEstado({ alineacionVertical: 'top' })} className={`px-2.5 py-1.5 text-xs transition ${alineacionVertical === 'top' ? 'bg-blue-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Arriba</button>
+              <button type="button" onClick={() => setEstado({ alineacionVertical: 'center' })} className={`px-2.5 py-1.5 text-xs transition ${alineacionVertical === 'center' ? 'bg-blue-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Centro</button>
+              <button type="button" onClick={() => setEstado({ alineacionVertical: 'bottom' })} className={`px-2.5 py-1.5 text-xs transition ${alineacionVertical === 'bottom' ? 'bg-blue-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Abajo</button>
             </div>
           </div>
         </div>
@@ -2019,15 +2035,15 @@ function PanelServicio({ cancionSeleccionada = null, onActivarItem = null }) {
       {/* Previsualización Live */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-xs font-bold text-slate-400 uppercase flex items-center gap-2"><Eye size={14}/> Previsualización</h3>
-          <button onClick={toggleText} className={`p-1.5 rounded-lg transition-colors ${showText ? 'text-blue-400 bg-blue-400/10' : 'text-slate-500'}`}><Type size={16}/></button>
+          <h3 className="text-xs font-bold text-zinc-400 uppercase flex items-center gap-2"><Eye size={14}/> Previsualización</h3>
+          <button onClick={toggleText} className={`p-1.5 rounded-lg transition-colors ${showText ? 'text-blue-400 bg-blue-400/10' : 'text-zinc-500'}`}><Type size={16}/></button>
         </div>
-        <div className="aspect-video bg-black rounded-2xl border-2 border-slate-700 relative overflow-hidden shadow-2xl">
-          <div className="absolute inset-0 flex items-center justify-center p-4 text-center preview-fondo" style={{ background: fondo }}>
+        <div className="aspect-video w-full bg-black border border-zinc-800 rounded-lg shadow-inner overflow-hidden relative flex flex-col justify-center items-center p-3 text-center">
+          <div className="absolute inset-0 flex flex-col justify-center items-center p-3 text-center preview-fondo" style={{ background: fondo }}>
             {!isBlackout && showText && (
               <div className="animate-in fade-in zoom-in duration-300 w-full break-words">
                 {titulo && <div className="text-[10px] opacity-60 mb-1 uppercase tracking-widest text-white break-words">{titulo}</div>}
-                <div className="text-xl font-bold leading-tight text-white drop-shadow-md break-words">{texto}</div>
+                <div className="text-sm md:text-base leading-snug font-bold text-white drop-shadow break-words">{texto}</div>
               </div>
             )}
           </div>
@@ -2036,11 +2052,11 @@ function PanelServicio({ cancionSeleccionada = null, onActivarItem = null }) {
       </div>
 
       {/* Lista de Culto (Setlist dinámico) */}
-      <div className="bg-slate-800/20 rounded-3xl p-5 border border-slate-800 space-y-4">
+      <div className="bg-zinc-800/20 rounded-3xl p-5 border border-zinc-800 space-y-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-xs font-bold text-slate-200 uppercase flex items-center gap-2"><ListMusic size={14}/> Lista de Culto</h3>
+          <h3 className="text-xs font-bold text-zinc-200 uppercase flex items-center gap-2"><ListMusic size={14}/> Lista de Culto</h3>
           <div className="flex items-center gap-2">
-            <span className="text-[10px] text-slate-500 font-mono">{listaCulto.length} ITEMS</span>
+            <span className="text-[10px] text-zinc-500 font-mono">{listaCulto.length} ITEMS</span>
             {listaCulto.length > 0 && (
               <button onClick={vaciarListaCulto} className="text-[10px] uppercase tracking-wider text-red-400 hover:text-red-300 font-bold px-2 py-0.5 rounded border border-red-500/30 hover:bg-red-500/10 transition" title="Vaciar toda la lista">
                 Vaciar
@@ -2050,25 +2066,27 @@ function PanelServicio({ cancionSeleccionada = null, onActivarItem = null }) {
         </div>
         <div className="space-y-2 max-h-72 overflow-y-auto pr-1 custom-scrollbar">
           {listaCulto.length === 0 ? (
-            <div className="text-[11px] text-slate-600 italic text-center py-4">Sin elementos en lista</div>
+            <div className="text-[11px] text-zinc-600 italic text-center py-4">Sin elementos en lista</div>
           ) : (
             listaCulto.map((item, i) => (
-              <div key={item.id} className="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 hover:border-slate-700 transition">
+              <div key={item.id} className="bg-zinc-900/80 p-3 rounded-xl border border-zinc-800 hover:border-zinc-700 transition">
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold text-slate-500 w-4 text-right shrink-0">{i + 1}</span>
+                  <span className="text-[10px] font-bold text-zinc-500 w-4 text-right shrink-0">{i + 1}</span>
                   <button
                     onClick={() => onActivarItem && onActivarItem(item)}
                     className="flex-1 min-w-0 text-left"
                     title="Cargar en el visor central"
                   >
-                    <span className="block text-xs font-semibold text-slate-200 truncate">{item.titulo}</span>
-                    {item.subtitulo && <span className="block text-[10px] text-slate-500 truncate">{item.subtitulo}</span>}
+                    <span className="block text-sm font-medium text-zinc-200 truncate">{item.titulo}</span>
+                    <span className="mt-0.5 flex items-center gap-1.5 min-w-0">
+                      <span className={`shrink-0 text-[9px] font-bold uppercase tracking-wide rounded px-1.5 py-0.5 ${tipoBadgeClassLista(item.tipo)}`}>{tipoLabelLista(item.tipo)}</span>
+                      {item.subtitulo && <span className="text-[10px] text-zinc-500 truncate">{item.subtitulo}</span>}
+                    </span>
                   </button>
-                  <span className={`shrink-0 text-[9px] font-bold uppercase tracking-wide rounded px-1.5 py-0.5 ${tipoBadgeClassLista(item.tipo)}`}>{tipoLabelLista(item.tipo)}</span>
                   <div className="flex items-center gap-0.5 shrink-0">
-                    <button onClick={() => moverItemListaCulto(item.id, -1)} disabled={i === 0} className="p-1 rounded text-slate-500 hover:text-white hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed" title="Subir"><ChevronUp size={14}/></button>
-                    <button onClick={() => moverItemListaCulto(item.id, 1)} disabled={i === listaCulto.length - 1} className="p-1 rounded text-slate-500 hover:text-white hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed" title="Bajar"><ChevronDown size={14}/></button>
-                    <button onClick={() => quitarDeListaCulto(item.id)} className="p-1 rounded text-slate-500 hover:text-red-400 hover:bg-red-500/10" title="Eliminar"><Trash2 size={14}/></button>
+                    <button onClick={() => moverItemListaCulto(item.id, -1)} disabled={i === 0} className="p-1 rounded text-zinc-400 hover:text-zinc-100 disabled:opacity-30 disabled:cursor-not-allowed" title="Subir"><ChevronUp size={14}/></button>
+                    <button onClick={() => moverItemListaCulto(item.id, 1)} disabled={i === listaCulto.length - 1} className="p-1 rounded text-zinc-400 hover:text-zinc-100 disabled:opacity-30 disabled:cursor-not-allowed" title="Bajar"><ChevronDown size={14}/></button>
+                    <button onClick={() => quitarDeListaCulto(item.id)} className="p-1 rounded text-zinc-400 hover:text-zinc-100 hover:bg-zinc-700/50" title="Eliminar"><Trash2 size={14}/></button>
                   </div>
                 </div>
               </div>
@@ -2195,8 +2213,8 @@ function Proyector() {
         </div>
       )}
       {alertaEmergencia.visible && alertaEmergencia.texto && (
-        <div className="fixed bottom-4 left-6 right-6 z-50 bg-amber-950/80 border border-amber-500/50 text-amber-200 text-lg font-medium px-6 py-2.5 rounded-lg shadow-2xl text-center break-words">
-          {alertaEmergencia.texto}
+        <div className="fixed bottom-4 left-6 right-6 z-50 bg-amber-600/95 text-white text-2xl font-bold tracking-wide py-3 px-8 rounded-xl shadow-2xl text-center break-words">
+          ⚠️ AVISO: {alertaEmergencia.texto}
         </div>
       )}
     </>
