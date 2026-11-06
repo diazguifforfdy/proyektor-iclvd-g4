@@ -84,6 +84,95 @@ function abrirEnlaceExterno(url) {
   }
 }
 
+// Consola de Servicio: cintillo de alertas en vivo + títulos/notas de predicación
+function ConsolaAlertas() {
+  const { alertaEmergencia, setAlertaEmergencia, enviarTexto } = useStore();
+  const [cintilloTexto, setCintilloTexto] = useState('');
+  const [tituloSermon, setTituloSermon] = useState('');
+  const [subtituloSermon, setSubtituloSermon] = useState('');
+  const [notas, setNotas] = useState([]);
+  const [nuevaNota, setNuevaNota] = useState('');
+
+  const chips = ['Vehículo mal estacionado', 'Apagar luces de vehículo', 'Padres pasar a cunas', 'Reunión de directiva al terminar'];
+
+  const agregarNota = () => {
+    const n = nuevaNota.trim();
+    if (!n) return;
+    setNotas((prev) => [...prev, n]);
+    setNuevaNota('');
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* SECCIÓN 1: Cintillo rápido en vivo */}
+      <div className="bg-zinc-800/40 border border-zinc-800 rounded-2xl p-5 space-y-4">
+        <h3 className="text-sm font-bold text-zinc-100 flex items-center gap-2"><Megaphone size={16} className="text-amber-400" /> Cintillo rápido en vivo</h3>
+        <input
+          value={cintilloTexto}
+          onChange={(e) => setCintilloTexto(e.target.value)}
+          placeholder="Escribe el aviso de emergencia..."
+          className="w-full h-11 bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-zinc-100 placeholder-zinc-500 focus:border-amber-500 focus:outline-none"
+        />
+        <div className="flex flex-wrap gap-2">
+          {chips.map((c) => (
+            <button key={c} onClick={() => setCintilloTexto(c)} className="px-3 py-1.5 rounded-full bg-zinc-800/70 border border-zinc-700 text-xs text-zinc-300 hover:bg-zinc-700 hover:text-white transition">{c}</button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button onClick={() => setAlertaEmergencia({ visible: true, texto: cintilloTexto })} className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold transition">Proyectar Cintillo</button>
+          <button onClick={() => setAlertaEmergencia({ visible: false, texto: '' })} className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-sm font-semibold transition">Ocultar Cintillo</button>
+        </div>
+        {alertaEmergencia.visible && (
+          <p className="text-xs text-amber-300">Cintillo activo: «{alertaEmergencia.texto}»</p>
+        )}
+      </div>
+
+      {/* SECCIÓN 2: Títulos y temas de predicación */}
+      <div className="bg-zinc-800/40 border border-zinc-800 rounded-2xl p-5 space-y-4">
+        <h3 className="text-sm font-bold text-zinc-100 flex items-center gap-2"><Type size={16} className="text-blue-400" /> Títulos y temas de predicación</h3>
+        <input
+          value={tituloSermon}
+          onChange={(e) => setTituloSermon(e.target.value)}
+          placeholder="Título del sermón..."
+          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-zinc-100 placeholder-zinc-500 focus:border-blue-500 focus:outline-none"
+        />
+        <input
+          value={subtituloSermon}
+          onChange={(e) => setSubtituloSermon(e.target.value)}
+          placeholder="Subtítulo / Predicador..."
+          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-zinc-100 placeholder-zinc-500 focus:border-blue-500 focus:outline-none"
+        />
+        <button onClick={() => enviarTexto(tituloSermon, subtituloSermon)} className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold transition">Proyectar Título</button>
+
+        <div className="border-t border-zinc-800 pt-4 space-y-2">
+          <div className="flex gap-2">
+            <input
+              value={nuevaNota}
+              onChange={(e) => setNuevaNota(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') agregarNota(); }}
+              placeholder="Añadir punto o nota rápida..."
+              className="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-zinc-100 placeholder-zinc-500 focus:border-blue-500 focus:outline-none"
+            />
+            <button onClick={agregarNota} className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-sm font-semibold transition">+</button>
+          </div>
+          {notas.length === 0 ? (
+            <p className="text-xs text-zinc-500 italic">Sin notas. Añade puntos rápidos del mensaje.</p>
+          ) : (
+            notas.map((n, i) => (
+              <div key={i} className="flex items-center gap-2 bg-zinc-900/60 border border-zinc-800 rounded-lg px-3 py-2">
+                <span className="text-xs text-zinc-400 font-bold w-4 shrink-0">{i + 1}</span>
+                <span className="flex-1 min-w-0 text-sm text-zinc-200 truncate">{n}</span>
+                <button onClick={() => enviarTexto(n)} className="px-3 py-1 rounded-lg bg-zinc-800 hover:bg-blue-600 text-xs font-semibold text-zinc-300 hover:text-white transition shrink-0">Proyectar</button>
+                <button onClick={() => setNotas(notas.filter((_, j) => j !== i))} className="text-zinc-500 hover:text-red-400 shrink-0"><Trash2 size={14} /></button>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const isBrowser = typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
 
 // Fuente de verdad de persistencia:
@@ -508,6 +597,14 @@ function Operador() {
       document.removeEventListener('keydown', onKey);
     };
   }, [showAlertaPopover]);
+
+  // Cierra el modal de canción (crear/editar) con Escape
+  useEffect(() => {
+    if (!showForm && editingSongIndex === null) return;
+    const onKey = (e) => { if (e.key === 'Escape') { setShowForm(false); setEditingSongIndex(null); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showForm, editingSongIndex]);
   // Reloj de cabina en tiempo real (formato estricto HH:MM:SS, 24h)
   const formatearReloj = () => {
     const d = new Date();
@@ -1369,6 +1466,11 @@ function Operador() {
           <FileText size={24} />
         </button>
 
+        <button onClick={() => setActiveTab('alertas')} title="Alertas y Notas"
+          className={`p-4 rounded-2xl transition-all ${activeTab === 'alertas' ? 'bg-blue-600 text-white' : 'text-zinc-500 hover:bg-zinc-800'}`}>
+          <Megaphone size={24} />
+        </button>
+
         <div className="mt-auto flex flex-col gap-4 pb-4">
           <button onClick={toggleBlackout} className={`p-4 rounded-2xl transition-all ${isBlackout ? 'bg-red-600 text-white' : 'bg-zinc-800 text-zinc-400'}`}>
             <MonitorOff size={24} />
@@ -1443,55 +1545,6 @@ function Operador() {
             >
               <Sliders size={14} /> Estilos
             </button>
-            <div className="relative">
-              <button
-                onClick={() => { setShowAlertaPopover(!showAlertaPopover); if (!showAlertaPopover) setAlertaTextoInput(alertaEmergencia.texto); }}
-                title="Alerta de emergencia"
-                className={`p-2 rounded-lg border transition ${alertaEmergencia.visible ? 'bg-amber-500/20 border-amber-500/50 text-amber-300' : 'bg-zinc-800/60 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-700'}`}
-              >
-                <Megaphone size={16} />
-              </button>
-              {showAlertaPopover && (
-                <div ref={alertaPopoverRef} className="absolute right-0 top-full mt-2 w-88 bg-zinc-900 border border-zinc-700/80 shadow-2xl rounded-xl p-4 z-50 space-y-2.5">
-                  <div className="text-xs font-bold text-zinc-300 uppercase tracking-wider">Alerta de Emergencia</div>
-                  <input
-                    autoFocus
-                    type="text"
-                    value={alertaTextoInput}
-                    onChange={(e) => setAlertaTextoInput(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') { setAlertaEmergencia({ visible: true, texto: alertaTextoInput }); setShowAlertaPopover(false); } else if (e.key === 'Escape') { setShowAlertaPopover(false); } }}
-                    placeholder="Escribe la alerta..."
-                    className="w-full bg-zinc-800/50 border border-zinc-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-amber-500"
-                  />
-                  <div className="flex flex-wrap gap-1.5">
-                    {['Vehículo mal estacionado', 'Apagar luces de vehículo', 'Padres pasar a cunas'].map((t) => (
-                      <button
-                        key={t}
-                        type="button"
-                        onClick={() => setAlertaTextoInput(t)}
-                        className="px-2 py-1 rounded-full bg-zinc-800/70 border border-zinc-700 text-[11px] text-zinc-300 hover:bg-zinc-700 hover:text-white transition"
-                      >
-                        {t}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => { setAlertaEmergencia({ visible: true, texto: alertaTextoInput }); setShowAlertaPopover(false); }}
-                      className="flex-1 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-bold transition"
-                    >
-                      Proyectar Alerta
-                    </button>
-                    <button
-                      onClick={() => { setAlertaEmergencia({ visible: false, texto: '' }); setAlertaTextoInput(''); setShowAlertaPopover(false); }}
-                      className="flex-1 py-2 bg-zinc-700 hover:bg-zinc-600 text-white rounded-lg text-xs font-bold transition"
-                    >
-                      Quitar
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
             <div className="font-mono text-xs text-zinc-400 tabular-nums select-none">{reloj}</div>
             <button
               onClick={toggleText}
@@ -1526,17 +1579,17 @@ function Operador() {
 
               {/* BARRA DE HERRAMIENTAS DE FILTRO */}
               <div className="p-3 border-b border-zinc-800 space-y-2">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" size={15} />
+                <div className="h-9 w-full bg-zinc-900/60 border border-zinc-800 rounded-lg focus-within:border-blue-500 flex items-center px-3 gap-2 transition-colors">
+                  <Search className="text-zinc-500 shrink-0" size={15} />
                   <input
                     type="text"
                     placeholder="Buscar por título o texto..."
-                    className="w-full h-9 bg-zinc-900/60 border border-zinc-800 rounded-lg pl-9 pr-8 text-xs outline-none focus:border-blue-500 transition-all"
+                    className="bg-transparent text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none flex-1"
                     value={searchCanciones}
                     onChange={(e) => setSearchCanciones(e.target.value)}
                   />
                   {searchCanciones && (
-                    <button onClick={() => setSearchCanciones('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white"><X size={14} /></button>
+                    <button onClick={() => setSearchCanciones('')} className="text-zinc-500 hover:text-white shrink-0"><X size={15} /></button>
                   )}
                 </div>
 
@@ -1821,7 +1874,9 @@ function Operador() {
             )}
 
             <div className="flex-1 overflow-y-auto p-4 custom-scrollbar space-y-4">
-              {activeTab === 'images' ? (
+              {activeTab === 'alertas' ? (
+                <ConsolaAlertas />
+              ) : activeTab === 'images' ? (
                 <div className="space-y-4">
                   {imageCategoryFilter === '🎨 Fondos Sólidos' ? (
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
@@ -1877,32 +1932,6 @@ function Operador() {
                       )}
                     </>
                   )}
-                </div>
-              ) : (showForm || editingSongIndex !== null) ? (
-                <div id="form-nueva-cancion" className="w-full bg-zinc-800/20 rounded-2xl p-4 border border-zinc-800 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-bold text-zinc-200 uppercase flex items-center gap-2"><Plus size={14}/> {editingSongIndex !== null ? 'Editar Alabanza' : 'Nueva Alabanza'}</h3>
-                    <button onClick={() => { setShowForm(false); setEditingSongIndex(null); }} className="text-zinc-400 hover:text-white"><X size={18} /></button>
-                  </div>
-                  <input value={songTitle} onChange={e => setSongTitle(e.target.value)} className="w-full bg-zinc-950 border border-zinc-700 rounded-lg p-2.5 text-sm outline-none" placeholder="Título..." />
-                  <div className="grid grid-cols-2 gap-2">
-                    <input value={songAuthor} onChange={e => setSongAuthor(e.target.value)} className="w-full bg-zinc-950 border border-zinc-700 rounded-lg p-2.5 text-sm outline-none" placeholder="Autor..." />
-                    <input value={songNote} onChange={e => setSongNote(e.target.value)} className="w-full bg-zinc-950 border border-zinc-700 rounded-lg p-2.5 text-sm outline-none" placeholder="Nota (Key)..." />
-                  </div>
-                  <div className="flex gap-2 items-center flex-wrap">
-                    <select value={selectedCategory} onChange={e => setSelectedCategory(e.target.value)} className="flex-1 min-w-[180px] bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-sm outline-none">
-                      {categories.map(c => <option key={c} value={c}>{c}</option>)}
-                    </select>
-                    <select value={formDestination} onChange={e => setFormDestination(e.target.value)} className="w-44 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-sm outline-none">
-                      <option value="Local">Local</option>
-                      {(songbooks || []).map(b => <option key={b.name} value={b.name}>{b.name}</option>)}
-                    </select>
-                  </div>
-                  <textarea value={songLyrics} onChange={e => setSongLyrics(e.target.value)} rows={6} className="w-full bg-zinc-950 border border-zinc-700 rounded-xl p-2.5 text-sm outline-none resize-vertical" placeholder="Escribe la letra aquí (doble salto para estrofa)..." />
-                  <div className="flex gap-2 flex-wrap">
-                    <button onClick={saveSong} disabled={!songTitle.trim() || !songLyrics.trim()} className="flex-1 min-w-[140px] py-2 bg-green-600 text-white rounded-lg font-semibold">{editingSongIndex !== null ? 'Actualizar' : 'Guardar'}</button>
-                    <button onClick={() => { setShowForm(false); setEditingSongIndex(null); }} className="py-2 px-4 bg-zinc-700 rounded-lg">CERRAR</button>
-                  </div>
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -2142,6 +2171,34 @@ function Operador() {
             <div className="flex gap-2 justify-end">
               <button onClick={() => setShowHimnarioModal(false)} className="px-4 py-2 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-zinc-200 text-xs font-semibold transition">Cancelar</button>
               <button onClick={confirmarCrearHimnario} disabled={!nuevoHimnarioNombre.trim()} className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition disabled:opacity-50">Crear</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Crear/Editar Canción */}
+      {(showForm || editingSongIndex !== null) && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => { setShowForm(false); setEditingSongIndex(null); }}>
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl shadow-2xl w-full max-w-2xl p-6 flex flex-col gap-4 animate-in fade-in zoom-in-95 duration-150" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-bold text-zinc-100">{editingSongIndex !== null ? 'Editar Alabanza' : 'Nueva Alabanza'}</h3>
+            <input value={songTitle} onChange={e => setSongTitle(e.target.value)} autoFocus className="bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-zinc-100 focus:border-blue-500 focus:outline-none" placeholder="Título..." />
+            <div className="grid grid-cols-2 gap-2">
+              <input value={songAuthor} onChange={e => setSongAuthor(e.target.value)} className="bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-zinc-100 focus:border-blue-500 focus:outline-none" placeholder="Autor..." />
+              <input value={songNote} onChange={e => setSongNote(e.target.value)} className="bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-zinc-100 focus:border-blue-500 focus:outline-none" placeholder="Nota (Key)..." />
+            </div>
+            <div className="flex gap-2 items-center flex-wrap">
+              <select value={selectedCategory} onChange={e => setSelectedCategory(e.target.value)} className="flex-1 min-w-[180px] bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2.5 text-zinc-100 focus:border-blue-500 focus:outline-none">
+                {categories.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+              <select value={formDestination} onChange={e => setFormDestination(e.target.value)} className="w-44 bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2.5 text-zinc-100 focus:border-blue-500 focus:outline-none">
+                <option value="Local">Local</option>
+                {(songbooks || []).map(b => <option key={b.name} value={b.name}>{b.name}</option>)}
+              </select>
+            </div>
+            <textarea value={songLyrics} onChange={e => setSongLyrics(e.target.value)} rows={8} className="bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-zinc-100 focus:border-blue-500 focus:outline-none resize-none" placeholder="Escribe la letra aquí (doble salto para estrofa)..." />
+            <div className="flex gap-2 justify-end">
+              <button onClick={() => { setShowForm(false); setEditingSongIndex(null); }} className="bg-zinc-800 hover:bg-zinc-700 text-zinc-300 px-4 py-2 rounded-xl transition">Cancelar</button>
+              <button onClick={saveSong} disabled={!songTitle.trim() || !songLyrics.trim()} className="bg-blue-600 hover:bg-blue-500 text-white font-medium px-5 py-2 rounded-xl transition disabled:opacity-50">{editingSongIndex !== null ? 'Guardar cambios' : 'Guardar'}</button>
             </div>
           </div>
         </div>
