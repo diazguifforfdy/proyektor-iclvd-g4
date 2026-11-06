@@ -27,6 +27,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   deleteImage: (filename) => ipcRenderer.invoke('images/delete', filename),
   generateImage: (payload) => ipcRenderer.invoke('images/generate', payload),
 
+  // ---------- Abrir enlaces externos en el navegador (sin bloquear la app) ----------
+  openExternal: (url) => ipcRenderer.invoke('open-external', url),
+
   // ---------- Mensajes (base de datos SQLite + FTS5) ----------
   mensajes: {
     buscar: (termino) => ipcRenderer.invoke('mensajes:buscar', termino),

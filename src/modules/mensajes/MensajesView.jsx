@@ -220,7 +220,7 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
             placeholder="Buscar en los mensajes..."
             value={termino}
             onChange={(e) => setTermino(e.target.value)}
-            className="w-full bg-zinc-800/50 border border-zinc-700 rounded-xl py-2 pl-10 pr-8 text-sm outline-none focus:border-blue-500 transition-all"
+            className="w-full h-9 bg-zinc-900/60 border border-zinc-800 rounded-lg pl-10 pr-8 text-sm outline-none focus:border-blue-500 transition-all"
           />
           {termino && (
             <button onClick={() => setTermino('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white">

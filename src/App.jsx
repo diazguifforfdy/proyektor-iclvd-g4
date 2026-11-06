@@ -64,13 +64,25 @@ import {
   Search, Music, Image, MonitorOff, Type, Settings, Play, 
   Layers, Eye, EyeOff, Moon, Zap, Volume2, Palette, BookOpen, Heart, 
   RotateCcw, Pencil, Trash2, Plus, X, ChevronRight, ListMusic, FileText, Sliders,
-  ListPlus, ChevronUp, ChevronDown, Megaphone
+  ListPlus, ChevronUp, ChevronDown, Megaphone, ExternalLink, QrCode
 } from 'lucide-react';
 import { buildSongsIndex } from './search';
 import { buildBibleIndex, suggestBible } from './searchBible';
 import { loadSongbooks } from './songbooks';
 import imagesMetadata from '../assets/images/images.json';
 import MensajesView from './modules/mensajes/MensajesView';
+
+// Enlace de donación/soporte (reemplazar por la pasarela real de PayPal)
+const PAYPAL_URL = 'https://www.paypal.com/donate/?hosted_button_id=REEMPLAZAR_AQUI';
+
+// Abre un enlace externo en el navegador del sistema (Electron) o en una pestaña nueva (web)
+function abrirEnlaceExterno(url) {
+  if (typeof window !== 'undefined' && window.electronAPI?.openExternal) {
+    window.electronAPI.openExternal(url);
+  } else {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+}
 
 const isBrowser = typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
 
@@ -472,6 +484,10 @@ function Operador() {
   const [searchBiblia, setSearchBiblia] = useState('');
   const [imageSearchTerm, setImageSearchTerm] = useState('');
   const [showSettings, setShowSettings] = useState(false);
+  const [settingsTab, setSettingsTab] = useState('estilos');
+  const [mostrarDatosBancarios, setMostrarDatosBancarios] = useState(false);
+  const [showHimnarioModal, setShowHimnarioModal] = useState(false);
+  const [nuevoHimnarioNombre, setNuevoHimnarioNombre] = useState('');
   const [showAlertaPopover, setShowAlertaPopover] = useState(false);
   const [alertaTextoInput, setAlertaTextoInput] = useState('');
   const alertaPopoverRef = useRef(null);
@@ -1153,9 +1169,15 @@ function Operador() {
     }
   };
 
-  // Crea un nuevo himnario vacío (pide el nombre)
+  // Abre el modal para crear un nuevo himnario vacío
   const crearHimnario = () => {
-    const nombre = (window.prompt('Nombre del nuevo himnario:') || '').trim();
+    setNuevoHimnarioNombre('');
+    setShowHimnarioModal(true);
+  };
+
+  // Confirma la creación del himnario (validación + alta en el store)
+  const confirmarCrearHimnario = () => {
+    const nombre = (nuevoHimnarioNombre || '').trim();
     if (!nombre) return;
     if (nombre === 'Local' || nombre === 'Todas' || (songbooks || []).some(b => String(b.name).toLowerCase() === nombre.toLowerCase())) {
       window.alert('Ya existe un himnario con ese nombre.');
@@ -1166,6 +1188,8 @@ function Operador() {
     setSongbooks(updated);
     persistSongs(songs, updated, deletedSongs, hiddenSongbooks);
     setSelectedSongbook(nombre);
+    setShowHimnarioModal(false);
+    setNuevoHimnarioNombre('');
   };
 
   // Elimina un himnario: reasigna sus canciones de usuario a "Local" y oculta las importadas
@@ -1375,7 +1399,7 @@ function Operador() {
                 <input 
                   type="text" 
                   placeholder="Buscar en la Biblia..."
-                  className="w-full bg-zinc-800/50 border border-zinc-700 rounded-xl py-2 pl-10 pr-10 text-sm outline-none focus:border-blue-500 transition-all"
+                  className="w-full h-9 bg-zinc-900/60 border border-zinc-800 rounded-lg pl-10 pr-10 text-sm outline-none focus:border-blue-500 transition-all"
                   value={searchBiblia}
                   onChange={(e) => setSearchBiblia(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Escape') setSearchBiblia(''); }}
@@ -1393,7 +1417,7 @@ function Operador() {
                 <input 
                   type="text" 
                   placeholder="Filtrar imágenes por nombre..."
-                  className="w-full bg-zinc-800/50 border border-zinc-700 rounded-xl py-2 pl-10 pr-10 text-sm outline-none focus:border-blue-500 transition-all"
+                  className="w-full h-9 bg-zinc-900/60 border border-zinc-800 rounded-lg pl-10 pr-10 text-sm outline-none focus:border-blue-500 transition-all"
                   value={imageSearchTerm}
                   onChange={(e) => setImageSearchTerm(e.target.value)}
                 />
@@ -1439,6 +1463,18 @@ function Operador() {
                     placeholder="Escribe la alerta..."
                     className="w-full bg-zinc-800/50 border border-zinc-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-amber-500"
                   />
+                  <div className="flex flex-wrap gap-1.5">
+                    {['Vehículo mal estacionado', 'Apagar luces de vehículo', 'Padres pasar a cunas'].map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setAlertaTextoInput(t)}
+                        className="px-2 py-1 rounded-full bg-zinc-800/70 border border-zinc-700 text-[11px] text-zinc-300 hover:bg-zinc-700 hover:text-white transition"
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
                   <div className="flex gap-2">
                     <button
                       onClick={() => { setAlertaEmergencia({ visible: true, texto: alertaTextoInput }); setShowAlertaPopover(false); }}
@@ -1482,7 +1518,7 @@ function Operador() {
           {/* COLUMNA 1: EXPLORADOR DE LIBRERÍA */}
             {activeTab === 'canciones' && (
             <>
-            <aside className="w-80 min-w-[300px] flex-shrink-0 flex flex-col border-r border-zinc-800/80 bg-zinc-900/30 z-10 relative">
+            <aside className="w-80 min-w-[290px] max-w-[340px] flex-shrink-0 flex flex-col border-r border-zinc-800 bg-zinc-900/30 z-10 relative">
               <div className="p-4 border-b border-zinc-800 flex items-center justify-between">
                 <h3 className="text-xs font-bold text-zinc-500 uppercase tracking-widest">Canciones</h3>
                 <span className="text-[10px] bg-zinc-800 px-2 py-0.5 rounded text-zinc-400">{filteredList.items?.length || 0}</span>
@@ -1495,7 +1531,7 @@ function Operador() {
                   <input
                     type="text"
                     placeholder="Buscar por título o texto..."
-                    className="w-full h-8 bg-zinc-900/80 border border-zinc-800 rounded-lg pl-9 pr-8 text-xs outline-none focus:border-blue-500 transition-all"
+                    className="w-full h-9 bg-zinc-900/60 border border-zinc-800 rounded-lg pl-9 pr-8 text-xs outline-none focus:border-blue-500 transition-all"
                     value={searchCanciones}
                     onChange={(e) => setSearchCanciones(e.target.value)}
                   />
@@ -1719,7 +1755,9 @@ function Operador() {
                           <span className="ml-auto text-[10px] opacity-60">{conteoPorCarpeta[nombre] || 0}</span>
                         </button>
                         <button onClick={() => { setEditandoCarpeta(nombre); setRenombreCarpeta(nombre); }} title="Renombrar carpeta" className="p-1.5 text-zinc-400 hover:text-blue-300 transition"><Pencil size={13} /></button>
-                        <button onClick={() => eliminarCarpeta(nombre)} title="Eliminar carpeta" className="p-1.5 text-zinc-400 hover:text-red-400 transition"><Trash2 size={13} /></button>
+                        {nombre !== 'Uncategorized' && nombre !== 'Todas las imágenes' && (
+                          <button onClick={() => eliminarCarpeta(nombre)} title="Eliminar carpeta" className="p-1.5 text-zinc-400 hover:text-red-400 transition"><Trash2 size={13} /></button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1729,7 +1767,7 @@ function Operador() {
           )}
 
           {/* COLUMNA 2: SELECTOR DE CONTENIDO (VERSÍCULOS/ESTROFAS) */}
-          <section className="flex-1 min-w-0 flex flex-col overflow-x-hidden bg-zinc-900/10">
+          <section className="flex-1 min-w-[420px] flex flex-col overflow-x-hidden bg-zinc-900/10">
             {activeTab !== 'canciones' && (
             <div className="p-4 border-b border-zinc-800 flex flex-col gap-3 bg-zinc-900/30">
               {activeTab === 'images' ? (
@@ -1943,7 +1981,7 @@ function Operador() {
           </section>
 
           {/* COLUMNA 3: CONTROL Y PROYECCIÓN */}
-          <aside className="w-88 min-w-[340px] flex-shrink-0 flex flex-col border-l border-zinc-800/80 bg-[#15171e] p-4 gap-4 overflow-y-auto custom-scrollbar">
+          <aside className="w-88 min-w-[320px] max-w-[360px] flex-shrink-0 flex flex-col border-l border-zinc-800 bg-[#15171e] p-4 gap-4 overflow-y-auto custom-scrollbar">
 
             <PanelServicio cancionSeleccionada={cancionSeleccionada} onActivarItem={activarItemListaCulto} />
 
@@ -1953,21 +1991,33 @@ function Operador() {
       </div>
       )}
 
-      {/* Panel inferior: Opciones de Estilo */}
+      {/* Panel inferior: Configuración (Estilos / Acerca de & Soporte) */}
       {showSettings && (
-        <div className="absolute bottom-0 left-20 right-0 z-50 bg-zinc-900/95 backdrop-blur-md border-t border-zinc-700 p-4 flex flex-wrap items-center gap-x-6 gap-y-3 shadow-2xl">
-          <div className="flex items-center gap-2 text-xs font-bold text-zinc-300 uppercase tracking-wider">
-            <Settings size={16} className="text-blue-400" />
-            Opciones de Estilo
+        <div className="absolute bottom-0 left-20 right-0 z-50 bg-zinc-900/95 backdrop-blur-md border-t border-zinc-700 shadow-2xl">
+          <div className="flex items-center gap-1 border-b border-zinc-800 px-4">
+            <button
+              onClick={() => setSettingsTab('estilos')}
+              className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold border-b-2 -mb-px transition ${settingsTab === 'estilos' ? 'border-blue-500 text-white' : 'border-transparent text-zinc-400 hover:text-white'}`}
+            >
+              <Settings size={14} /> Opciones de Estilo
+            </button>
+            <button
+              onClick={() => setSettingsTab('acerca')}
+              className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold border-b-2 -mb-px transition ${settingsTab === 'acerca' ? 'border-blue-500 text-white' : 'border-transparent text-zinc-400 hover:text-white'}`}
+            >
+              <Heart size={14} /> Acerca de & Soporte
+            </button>
             <button
               onClick={() => setShowSettings(false)}
-              className="ml-2 p-1 rounded-md text-zinc-500 hover:text-white hover:bg-zinc-800 transition"
-              title="Cerrar panel de estilos"
+              className="ml-auto p-1.5 rounded-md text-zinc-500 hover:text-white hover:bg-zinc-800 transition"
+              title="Cerrar panel de configuración"
             >
-              <X size={14} />
+              <X size={16} />
             </button>
           </div>
 
+          {settingsTab === 'estilos' && (
+          <div className="p-4 flex flex-wrap items-center gap-x-6 gap-y-3">
           <label className="flex flex-col gap-1 text-xs text-zinc-400 uppercase tracking-wider">
             Fuente
             <select value={fuente} onChange={(e) => setEstado({ fuente: e.target.value })} className="bg-zinc-800 border border-zinc-700 rounded-lg p-1.5 text-xs text-white outline-none">
@@ -2019,6 +2069,79 @@ function Operador() {
               <button type="button" onClick={() => setEstado({ alineacionVertical: 'top' })} className={`px-2.5 py-1.5 text-xs transition ${alineacionVertical === 'top' ? 'bg-blue-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Arriba</button>
               <button type="button" onClick={() => setEstado({ alineacionVertical: 'center' })} className={`px-2.5 py-1.5 text-xs transition ${alineacionVertical === 'center' ? 'bg-blue-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Centro</button>
               <button type="button" onClick={() => setEstado({ alineacionVertical: 'bottom' })} className={`px-2.5 py-1.5 text-xs transition ${alineacionVertical === 'bottom' ? 'bg-blue-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Abajo</button>
+            </div>
+          </div>
+          </div>
+          )}
+
+          {settingsTab === 'acerca' && (
+          <div className="p-5 max-h-[70vh] overflow-y-auto custom-scrollbar space-y-4">
+            <div className="bg-zinc-800/40 border border-zinc-800 rounded-xl p-5">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 bg-blue-600 rounded-xl flex items-center justify-center shrink-0"><Layers size={22} className="text-white" /></div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-zinc-100">Proyektor ICLVD</h3>
+                  <p className="text-xs text-zinc-400">v1.0.0 · Software desarrollado para la proyección comunitaria y eclesiástica</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-zinc-800/40 border border-zinc-800 rounded-xl p-5 space-y-4">
+              <div className="flex items-center gap-2">
+                <Heart size={16} className="text-rose-400" />
+                <h4 className="text-sm font-bold text-zinc-100">Apoyar este Proyecto</h4>
+              </div>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                Si esta herramienta ha sido de bendición para tu congregación y deseas apoyar su mantenimiento y nuevas funciones, puedes realizar una ofrenda o donación voluntaria.
+              </p>
+              <button
+                onClick={() => abrirEnlaceExterno(PAYPAL_URL)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0070ba] hover:bg-[#005ea6] text-white text-xs font-semibold transition"
+              >
+                Colaborar vía PayPal <ExternalLink size={14} />
+              </button>
+
+              <div className="border border-zinc-800 rounded-xl overflow-hidden">
+                <button
+                  onClick={() => setMostrarDatosBancarios(!mostrarDatosBancarios)}
+                  className="w-full flex items-center justify-between px-4 py-3 text-xs font-semibold text-zinc-200 hover:bg-zinc-800/60 transition"
+                >
+                  <span className="inline-flex items-center gap-2"><QrCode size={15} /> Transferencia Bancaria / Código QR</span>
+                  <ChevronRight size={15} className={`transition-transform ${mostrarDatosBancarios ? 'rotate-90' : ''}`} />
+                </button>
+                {mostrarDatosBancarios && (
+                  <div className="px-4 py-4 border-t border-zinc-800 text-xs text-zinc-400 space-y-2">
+                    <p className="text-zinc-300 font-semibold">Datos de cuenta (reservado):</p>
+                    <p>Banco: [Nombre del banco]</p>
+                    <p>Cuenta: [Número de cuenta]</p>
+                    <p>Titular: [Nombre del titular]</p>
+                    <p className="italic text-zinc-500">Este espacio está reservado para mostrar los datos de cuenta o un código QR de pago móvil.</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+          )}
+        </div>
+      )}
+
+      {/* Modal: Nuevo Himnario */}
+      {showHimnarioModal && (
+        <div className="absolute inset-0 z-[60] bg-black/60 flex items-center justify-center" onClick={() => setShowHimnarioModal(false)}>
+          <div className="bg-zinc-900 border border-zinc-700 rounded-2xl shadow-2xl p-6 w-[360px] space-y-4" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-sm font-bold text-zinc-100">Nuevo Himnario</h3>
+            <input
+              autoFocus
+              type="text"
+              value={nuevoHimnarioNombre}
+              onChange={(e) => setNuevoHimnarioNombre(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') confirmarCrearHimnario(); if (e.key === 'Escape') setShowHimnarioModal(false); }}
+              placeholder="Nombre del nuevo himnario..."
+              className="w-full bg-zinc-800/60 border border-zinc-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-blue-500"
+            />
+            <div className="flex gap-2 justify-end">
+              <button onClick={() => setShowHimnarioModal(false)} className="px-4 py-2 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-zinc-200 text-xs font-semibold transition">Cancelar</button>
+              <button onClick={confirmarCrearHimnario} disabled={!nuevoHimnarioNombre.trim()} className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition disabled:opacity-50">Crear</button>
             </div>
           </div>
         </div>

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, screen, ipcMain, dialog, protocol, utilityProcess } = require('electron');
+const { app, BrowserWindow, screen, ipcMain, dialog, protocol, utilityProcess, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -567,6 +567,18 @@ ipcMain.handle('mensajes:lista', async (event, anio) => {
     return await consultarMensajes('lista', anio);
   } catch (err) {
     console.error('mensajes:lista error:', err);
+    return { error: err.message || String(err) };
+  }
+});
+
+ipcMain.handle('open-external', async (event, url) => {
+  try {
+    const target = String(url || '');
+    if (!/^https?:\/\//i.test(target)) return { error: 'URL no permitida' };
+    await shell.openExternal(target);
+    return { ok: true };
+  } catch (err) {
+    console.error('open-external error:', err);
     return { error: err.message || String(err) };
   }
 });
