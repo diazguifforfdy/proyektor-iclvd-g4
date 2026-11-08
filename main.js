@@ -310,7 +310,7 @@ ipcMain.handle('images/open-dialog', async () => {
       const unique = `${Date.now()}-${base}`;
       const dest = path.join(imagesDir, unique);
       fs.copyFileSync(fp, dest);
-      const entry = { filename: unique, path: dest, category: 'Uncategorized', tags: [] };
+      const entry = { filename: unique, path: dest, category: 'Papelería', tags: [] };
       metadata.unshift(entry);
       added.push(entry);
     } catch (err) {
