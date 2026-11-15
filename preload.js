@@ -34,6 +34,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // ---------- Abrir / reubicar la ventana del proyector (hot-plug HDMI) ----------
   openProjector: () => ipcRenderer.invoke('projector-open'),
 
+  // ---------- Auto-updater (electron-updater) ----------
+  onUpdateAvailable: (callback) => {
+    const listener = (_event, info) => callback(info);
+    ipcRenderer.on('update-available', listener);
+    return () => ipcRenderer.removeListener('update-available', listener);
+  },
+  onUpdateDownloaded: (callback) => {
+    const listener = (_event, info) => callback(info);
+    ipcRenderer.on('update-downloaded', listener);
+    return () => ipcRenderer.removeListener('update-downloaded', listener);
+  },
+  installUpdateNow: () => ipcRenderer.invoke('update-install'),
+
   // ---------- Mensajes (base de datos SQLite + FTS5) ----------
   mensajes: {
     buscar: (termino) => ipcRenderer.invoke('mensajes:buscar', termino),

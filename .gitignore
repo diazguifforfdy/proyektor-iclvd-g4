@@ -4,6 +4,7 @@ node_modules/
 # Builds
 dist/
 dist-electron/
+release/
 
 # Variables de entorno
 .env*

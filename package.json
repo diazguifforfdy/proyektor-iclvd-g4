@@ -35,20 +35,35 @@
       "mensajes-worker.js",
       "package.json"
     ],
+    "extraResources": [
+      { "from": "assets/images", "to": "assets/images" },
+      { "from": "assets/songs", "to": "assets/songs" }
+    ],
     "win": {
       "target": [
-        { "target": "nsis", "arch": ["x64"] }
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
       ]
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "diazguifforfdy",
+      "repo": "proyektor-iclvd-g4"
     }
   },
   "dependencies": {
     "@sqlite.org/sqlite-wasm": "^3.53.4-build2",
     "better-sqlite3": "^13.0.3",
+    "electron-updater": "^6.8.11",
     "fuse.js": "^7.4.2",
     "iconv-lite": "^0.7.3",
     "lucide-react": "^0.460.0",

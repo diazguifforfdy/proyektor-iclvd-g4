@@ -596,6 +596,7 @@ function Operador() {
   const [mostrarDatosBancarios, setMostrarDatosBancarios] = useState(false);
   const [showHimnarioModal, setShowHimnarioModal] = useState(false);
   const [nuevoHimnarioNombre, setNuevoHimnarioNombre] = useState('');
+  const [updateListo, setUpdateListo] = useState(false);
   const [showAlertaPopover, setShowAlertaPopover] = useState(false);
   const [alertaTextoInput, setAlertaTextoInput] = useState('');
   const alertaPopoverRef = useRef(null);
@@ -616,6 +617,19 @@ function Operador() {
       document.removeEventListener('keydown', onKey);
     };
   }, [showAlertaPopover]);
+
+  // Escucha los eventos del auto-updater (electron-updater)
+  useEffect(() => {
+    const api = window.electronAPI;
+    if (!api) return;
+    const offAvail = typeof api.onUpdateAvailable === 'function'
+      ? api.onUpdateAvailable((info) => console.log('[updater] actualización disponible:', info))
+      : null;
+    const offDown = typeof api.onUpdateDownloaded === 'function'
+      ? api.onUpdateDownloaded((info) => { console.log('[updater] descargada:', info); setUpdateListo(true); })
+      : null;
+    return () => { if (offAvail) offAvail(); if (offDown) offDown(); };
+  }, []);
   // Reloj de cabina en tiempo real (formato estricto HH:MM:SS, 24h)
   const formatearReloj = () => {
     const d = new Date();
@@ -2168,6 +2182,15 @@ function Operador() {
                 </div>
               </div>
             </div>
+
+            {updateListo && (
+              <button
+                onClick={() => window.electronAPI?.installUpdateNow?.()}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold transition"
+              >
+                🔄 Nueva versión lista - Reiniciar para aplicar
+              </button>
+            )}
 
             <div className="bg-zinc-800/40 border border-zinc-800 rounded-xl p-5 space-y-4">
               <div className="flex items-center gap-2">

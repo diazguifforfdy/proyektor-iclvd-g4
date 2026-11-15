@@ -1,6 +1,7 @@
 const { app, BrowserWindow, screen, ipcMain, dialog, protocol, utilityProcess, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { autoUpdater } = require('electron-updater');
 
 let mainWindow;
 let projectorWindow;
@@ -669,9 +670,45 @@ ipcMain.handle('projector-open', async () => {
   }
 });
 
+// --- Auto-updater (electron-updater) conectado a GitHub Releases ---
+if (app.isPackaged) {
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+}
+
+autoUpdater.on('update-available', (info) => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('update-available', info);
+  }
+});
+
+autoUpdater.on('update-downloaded', (info) => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('update-downloaded', info);
+  }
+});
+
+ipcMain.handle('update-install', () => {
+  try {
+    autoUpdater.quitAndInstall();
+    return { ok: true };
+  } catch (err) {
+    return { error: err.message || String(err) };
+  }
+});
+
 app.whenReady().then(() => {
   registerImageProtocol();
   createWindows();
+
+  // Verifica actualizaciones silenciosamente (sin errores ni ventanas molestas sin internet)
+  if (app.isPackaged) {
+    setTimeout(() => {
+      try {
+        autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+      } catch (err) { /* silencioso */ }
+    }, 8000);
+  }
 });
 
 app.on('window-all-closed', () => {
