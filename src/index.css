@@ -12,7 +12,18 @@
 .preview-fondo {
   background-repeat: no-repeat !important;
   background-position: center center !important;
-  background-size: contain !important;
+}
+
+/* Marquesina deslizante (ticker de alertas) */
+@keyframes ticker {
+  0% { transform: translateX(100%); }
+  100% { transform: translateX(-100%); }
+}
+.ticker-marquee {
+  display: inline-block;
+  white-space: nowrap;
+  will-change: transform;
+  animation: ticker linear infinite;
 }
 
 /* Sombra cinemática de alta profundidad para el proyector */

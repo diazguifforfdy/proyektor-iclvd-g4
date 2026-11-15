@@ -30,6 +30,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // ---------- Abrir enlaces externos en el navegador (sin bloquear la app) ----------
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
 
+  // ---------- Abrir / reubicar la ventana del proyector (hot-plug HDMI) ----------
+  openProjector: () => ipcRenderer.invoke('projector-open'),
+
   // ---------- Mensajes (base de datos SQLite + FTS5) ----------
   mensajes: {
     buscar: (termino) => ipcRenderer.invoke('mensajes:buscar', termino),

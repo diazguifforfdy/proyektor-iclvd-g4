@@ -1,5 +1,24 @@
 import { create } from 'zustand';
 
+// Persistencia de la Lista de Culto en localStorage (manejo seguro de JSON)
+const SETLIST_KEY = 'proyektor_setlist';
+const cargarSetlist = () => {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(SETLIST_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (err) {
+    return [];
+  }
+};
+const guardarSetlist = (lista) => {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SETLIST_KEY, JSON.stringify(lista));
+  } catch (err) { /* almacenamiento no disponible */ }
+};
+
 export const useStore = create((set) => ({
   texto: 'Bienvenidos',
   titulo: '',
@@ -40,12 +59,18 @@ export const useStore = create((set) => ({
   toggleBlackout: () => set((state) => ({ isBlackout: !state.isBlackout })),
   toggleText: () => set((state) => ({ showText: !state.showText })),
 
-  // Lista de Culto dinámica (setlist)
-  listaCulto: [],
-  agregarAListaCulto: (item) => set((state) => ({
-    listaCulto: [...state.listaCulto, { ...item, id: item.id || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` }],
-  })),
-  quitarDeListaCulto: (id) => set((state) => ({ listaCulto: state.listaCulto.filter((it) => it.id !== id) })),
+  // Lista de Culto dinámica (setlist) con persistencia automática en localStorage
+  listaCulto: cargarSetlist(),
+  agregarAListaCulto: (item) => set((state) => {
+    const listaCulto = [...state.listaCulto, { ...item, id: item.id || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` }];
+    guardarSetlist(listaCulto);
+    return { listaCulto };
+  }),
+  quitarDeListaCulto: (id) => set((state) => {
+    const listaCulto = state.listaCulto.filter((it) => it.id !== id);
+    guardarSetlist(listaCulto);
+    return { listaCulto };
+  }),
   moverItemListaCulto: (id, direccion) => set((state) => {
     const idx = state.listaCulto.findIndex((it) => it.id === id);
     if (idx === -1) return {};
@@ -54,9 +79,13 @@ export const useStore = create((set) => ({
     const lista = [...state.listaCulto];
     const [item] = lista.splice(idx, 1);
     lista.splice(nuevoIdx, 0, item);
+    guardarSetlist(lista);
     return { listaCulto: lista };
   }),
-  vaciarListaCulto: () => set({ listaCulto: [] }),
+  vaciarListaCulto: () => {
+    guardarSetlist([]);
+    set({ listaCulto: [] });
+  },
 
   // Alerta de emergencia (ticker en vivo sobre el proyector)
   alertaEmergencia: { visible: false, texto: '' },
@@ -65,4 +94,11 @@ export const useStore = create((set) => ({
       ? { ...state.alertaEmergencia, ...alerta(state.alertaEmergencia) }
       : { ...state.alertaEmergencia, ...alerta },
   })),
+
+  // Iluminación (dimmer) y ajuste de imagen del proyector
+  iluminacion: 100,
+  modoImagen: 'contain',   // 'cover' | 'contain' | 'fill'
+  mostrarPieFoto: false,
+  pieFoto: '',
+  velocidadCintillo: 25,
 }));

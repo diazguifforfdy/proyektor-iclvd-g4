@@ -64,7 +64,7 @@ import {
   Search, Music, Image, MonitorOff, Type, Settings, Play, 
   Layers, Eye, EyeOff, Moon, Zap, Volume2, Palette, BookOpen, Heart, 
   RotateCcw, Pencil, Trash2, Plus, X, ChevronRight, ListMusic, FileText, Sliders,
-  ListPlus, ChevronUp, ChevronDown, Megaphone, ExternalLink, QrCode
+  ListPlus, ChevronUp, ChevronDown, Megaphone, ExternalLink, QrCode, Monitor
 } from 'lucide-react';
 import { buildSongsIndex } from './search';
 import { buildBibleIndex, suggestBible } from './searchBible';
@@ -86,7 +86,7 @@ function abrirEnlaceExterno(url) {
 
 // Consola de Servicio: cintillo de alertas en vivo + títulos/notas de predicación
 function ConsolaAlertas() {
-  const { alertaEmergencia, setAlertaEmergencia, enviarTexto } = useStore();
+  const { alertaEmergencia, setAlertaEmergencia, enviarTexto, velocidadCintillo, setEstado } = useStore();
   const alerta = alertaEmergencia || { visible: false, texto: '' };
   const [cintilloTexto, setCintilloTexto] = useState('');
   const [tituloSermon, setTituloSermon] = useState('');
@@ -118,6 +118,10 @@ function ConsolaAlertas() {
           {chips.map((c) => (
             <button key={c} onClick={() => setCintilloTexto(c)} className="px-3 py-1.5 rounded-full bg-zinc-800/70 border border-zinc-700 text-xs text-zinc-300 hover:bg-zinc-700 hover:text-white transition">{c}</button>
           ))}
+        </div>
+        <div className="flex items-center gap-3 text-xs text-zinc-400">
+          <span className="font-semibold text-zinc-300">Completar recorrido en: {velocidadCintillo ?? 25}s</span>
+          <input type="range" min={10} max={60} step={5} value={velocidadCintillo ?? 25} onChange={(e) => setEstado({ velocidadCintillo: Number(e.target.value) })} className="w-40 accent-amber-500" />
         </div>
         <div className="flex flex-wrap gap-2">
           <button onClick={() => setAlertaEmergencia({ visible: true, texto: cintilloTexto })} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold transition">
@@ -535,7 +539,7 @@ function useDragResize(initialWidth, minWidth) {
 }
 
 function Operador() {
-  const { texto, titulo, fondo, enviarTexto, setFondo, toggleBlackout, toggleText, isBlackout, showText, setEstado, fuente, negrita, autoSize, mayusculas, colorTexto, colorSombra, paddingSuperior, paddingLateral, strokeWidth, strokeColor, alineacionVertical, listaCulto, agregarAListaCulto, quitarDeListaCulto, moverItemListaCulto, vaciarListaCulto, alertaEmergencia, setAlertaEmergencia } = useStore();
+  const { texto, titulo, fondo, enviarTexto, setFondo, toggleBlackout, toggleText, isBlackout, showText, setEstado, fuente, negrita, autoSize, mayusculas, colorTexto, colorSombra, paddingSuperior, paddingLateral, strokeWidth, strokeColor, alineacionVertical, listaCulto, agregarAListaCulto, quitarDeListaCulto, moverItemListaCulto, vaciarListaCulto, alertaEmergencia, setAlertaEmergencia, iluminacion, modoImagen, mostrarPieFoto, pieFoto } = useStore();
 
   // ═══════════════════════════════════════════════════════════════════════
   // EFECTO: SINCRONIZAR ESTADO DEL PROYECTOR (Electron IPC)
@@ -565,6 +569,11 @@ function Operador() {
         strokeColor: state.strokeColor,
         alineacionVertical: state.alineacionVertical,
         alertaEmergencia: state.alertaEmergencia,
+        iluminacion: state.iluminacion,
+        modoImagen: state.modoImagen,
+        mostrarPieFoto: state.mostrarPieFoto,
+        pieFoto: state.pieFoto,
+        velocidadCintillo: state.velocidadCintillo,
       });
     };
 
@@ -729,13 +738,14 @@ function Operador() {
     const url = imageUrl(img);
     if (!url) return;
     setFondo(`linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.55)), url('${url}')`);
+    useStore.setState({ pieFoto: img.filename || '' });
   };
 
   // Proyecta solo la imagen, ocultando temporalmente el texto
   const projectImageOnly = (img) => {
     const url = imageUrl(img);
     if (!url) return;
-    useStore.setState({ fondo: `url('${url}')`, showText: false, isBlackout: false });
+    useStore.setState({ fondo: `url('${url}')`, showText: false, isBlackout: false, pieFoto: img.filename || '' });
   };
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -789,8 +799,8 @@ function Operador() {
   };
 
   // Fondos sólidos: aplicar como fondo de letra o proyectar a pantalla completa
-  const usarColorFondo = (c) => setFondo(c.color);
-  const proyectarColor = (c) => useStore.setState({ fondo: c.color, showText: false, isBlackout: false });
+  const usarColorFondo = (c) => { setFondo(c.color); useStore.setState({ pieFoto: '' }); };
+  const proyectarColor = (c) => useStore.setState({ fondo: c.color, showText: false, isBlackout: false, pieFoto: '' });
 
   // Persistencia de carpetas del usuario
   useEffect(() => {
@@ -1549,6 +1559,13 @@ function Operador() {
               </button>
             )}
             <button
+              onClick={() => window.electronAPI?.openProjector?.()}
+              title="Abrir / Reubicar Proyector (monitor externo)"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition bg-zinc-800/60 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-700"
+            >
+              <Monitor size={14} /> Proyector
+            </button>
+            <button
               onClick={() => setShowSettings(!showSettings)}
               title="Personalizar estilos"
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition ${showSettings ? 'bg-blue-600/20 border-blue-500/40 text-blue-300' : 'bg-zinc-800/60 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-700'}`}
@@ -1841,13 +1858,27 @@ function Operador() {
                   <p className="text-xs text-zinc-400 mt-1">Control de cintillos en vivo, temas de predicación y notas</p>
                 </div>
               ) : activeTab === 'images' ? (
-                <div className="flex items-center justify-between gap-3">
-                  <h2 className="text-base font-semibold text-white truncate">
-                    {imageCategoryFilter === 'Todas' ? 'Todas las imágenes' : imageCategoryFilter === '🎨 Fondos Sólidos' ? '🎨 Fondos Sólidos' : `📁 ${imageCategoryFilter}`}
-                  </h2>
-                  <span className="text-xs text-zinc-400 shrink-0 ml-auto">
-                    {imageCategoryFilter === '🎨 Fondos Sólidos' ? `${FONDOS_SOLIDOS.length} colores` : `${filteredImages.length} archivos`}
-                  </span>
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <h2 className="text-base font-semibold text-white truncate">
+                      {imageCategoryFilter === 'Todas' ? 'Todas las imágenes' : imageCategoryFilter === '🎨 Fondos Sólidos' ? '🎨 Fondos Sólidos' : `📁 ${imageCategoryFilter}`}
+                    </h2>
+                    <span className="text-xs text-zinc-400 shrink-0 ml-auto">
+                      {imageCategoryFilter === '🎨 Fondos Sólidos' ? `${FONDOS_SOLIDOS.length} colores` : `${filteredImages.length} archivos`}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-4 flex-wrap">
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <span className="text-zinc-500 uppercase tracking-wider">Ajuste:</span>
+                      <button onClick={() => setEstado({ modoImagen: 'cover' })} className={`px-2.5 py-1 rounded-lg font-semibold transition ${modoImagen === 'cover' ? 'bg-blue-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Cubrir</button>
+                      <button onClick={() => setEstado({ modoImagen: 'contain' })} className={`px-2.5 py-1 rounded-lg font-semibold transition ${modoImagen === 'contain' ? 'bg-blue-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Contener</button>
+                      <button onClick={() => setEstado({ modoImagen: 'fill' })} className={`px-2.5 py-1 rounded-lg font-semibold transition ${modoImagen === 'fill' ? 'bg-blue-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Estirar</button>
+                    </div>
+                    <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+                      <input type="checkbox" checked={mostrarPieFoto} onChange={(e) => setEstado({ mostrarPieFoto: e.target.checked })} className="accent-blue-500" />
+                      Pie de Foto
+                    </label>
+                  </div>
                 </div>
               ) : (
                 <>
@@ -2117,6 +2148,12 @@ function Operador() {
               <button type="button" onClick={() => setEstado({ alineacionVertical: 'bottom' })} className={`px-2.5 py-1.5 text-xs transition ${alineacionVertical === 'bottom' ? 'bg-blue-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Abajo</button>
             </div>
           </div>
+
+          <div className="flex items-center gap-3 text-xs text-zinc-400 uppercase tracking-wider">
+            <span className="font-bold text-zinc-300">Iluminación</span>
+            <input type="range" min={0} max={100} value={iluminacion ?? 100} onChange={(e) => setEstado({ iluminacion: Number(e.target.value) })} className="w-40 accent-blue-500" />
+            <span className="normal-case text-zinc-300 tabular-nums">{iluminacion ?? 100}%</span>
+          </div>
           </div>
           )}
 
@@ -2225,7 +2262,7 @@ function Operador() {
 }
 
 function PanelServicio({ cancionSeleccionada = null, onActivarItem = null }) {
-  const { texto, titulo, fondo, isBlackout, showText, toggleText, listaCulto, quitarDeListaCulto, moverItemListaCulto, vaciarListaCulto } = useStore();
+  const { texto, titulo, fondo, isBlackout, showText, toggleText, listaCulto, quitarDeListaCulto, moverItemListaCulto, vaciarListaCulto, modoImagen, iluminacion, alertaEmergencia, velocidadCintillo } = useStore();
 
   return (
     <>
@@ -2236,7 +2273,7 @@ function PanelServicio({ cancionSeleccionada = null, onActivarItem = null }) {
           <button onClick={toggleText} className={`p-1.5 rounded-lg transition-colors ${showText ? 'text-blue-400 bg-blue-400/10' : 'text-zinc-500'}`}><Type size={16}/></button>
         </div>
         <div className="aspect-video w-full bg-black border border-zinc-800 rounded-lg shadow-inner overflow-hidden relative flex flex-col justify-center items-center p-3 text-center">
-          <div className="absolute inset-0 flex flex-col justify-center items-center p-3 text-center preview-fondo" style={{ background: fondo }}>
+          <div className="absolute inset-0 flex flex-col justify-center items-center p-3 text-center preview-fondo" style={{ background: fondo, backgroundSize: modoImagen === 'cover' ? 'cover' : modoImagen === 'fill' ? '100% 100%' : 'contain' }}>
             {!isBlackout && showText && (
               <div className="animate-in fade-in zoom-in duration-300 w-full break-words">
                 {titulo && <div className="text-[10px] opacity-60 mb-1 uppercase tracking-widest text-white break-words">{titulo}</div>}
@@ -2244,6 +2281,14 @@ function PanelServicio({ cancionSeleccionada = null, onActivarItem = null }) {
               </div>
             )}
           </div>
+          <div className="absolute inset-0 bg-black pointer-events-none" style={{ opacity: (100 - (iluminacion ?? 100)) / 100 }} />
+          {alertaEmergencia?.visible && alertaEmergencia?.texto && (
+            <div className="absolute bottom-1 left-1 right-1 z-20 overflow-hidden bg-amber-600/90 text-white rounded-md py-1">
+              <div className="ticker-marquee" style={{ animationDuration: `${velocidadCintillo ?? 25}s` }}>
+                <span className="text-[10px] font-bold tracking-wide px-3">⚠️ AVISO: {alertaEmergencia.texto}</span>
+              </div>
+            </div>
+          )}
           {isBlackout && <div className="absolute inset-0 bg-black flex items-center justify-center text-[10px] font-bold text-red-500 uppercase tracking-tighter">Pantalla a Negro</div>}
         </div>
       </div>
@@ -2296,7 +2341,7 @@ function PanelServicio({ cancionSeleccionada = null, onActivarItem = null }) {
 }
 
 function Proyector() {
-  const { texto, titulo, fondo, isBlackout, showText, fuente, negrita, autoSize, mayusculas, colorTexto, colorSombra, paddingSuperior, paddingLateral, strokeWidth, strokeColor, alineacionVertical, alertaEmergencia } = useStore();
+  const { texto, titulo, fondo, isBlackout, showText, fuente, negrita, autoSize, mayusculas, colorTexto, colorSombra, paddingSuperior, paddingLateral, strokeWidth, strokeColor, alineacionVertical, alertaEmergencia, iluminacion, modoImagen, mostrarPieFoto, pieFoto, velocidadCintillo } = useStore();
   const containerRef = useRef(null);
   const blockRef = useRef(null);
   const textRef = useRef(null);
@@ -2327,6 +2372,11 @@ function Proyector() {
           strokeColor: data.strokeColor,
           alineacionVertical: data.alineacionVertical,
           alertaEmergencia: data.alertaEmergencia,
+          iluminacion: data.iluminacion,
+          modoImagen: data.modoImagen,
+          mostrarPieFoto: data.mostrarPieFoto,
+          pieFoto: data.pieFoto,
+          velocidadCintillo: data.velocidadCintillo,
         });
       }
     });
@@ -2371,6 +2421,7 @@ function Proyector() {
 
   const fontSizePx = autoSize ? fontSize : 80;
   const alignItems = alineacionVertical === 'top' ? 'flex-start' : alineacionVertical === 'bottom' ? 'flex-end' : 'center';
+  const backgroundSize = modoImagen === 'cover' ? 'cover' : modoImagen === 'fill' ? '100% 100%' : 'contain';
   return (
     <>
       {isBlackout ? (
@@ -2378,40 +2429,48 @@ function Proyector() {
       ) : (
         <div
           ref={containerRef}
-          className="h-screen w-screen overflow-hidden flex justify-center transition-all duration-700 proyector-fondo"
-          style={{ background: fondo, color: colorTexto, alignItems }}
+          className="relative h-screen w-screen overflow-hidden flex justify-center transition-all duration-700 proyector-fondo"
+          style={{ background: fondo, backgroundSize, color: colorTexto, alignItems }}
         >
-          {showText && (
-            <div
-              ref={blockRef}
-              className="w-full text-center break-words"
-              style={{ padding: `${paddingSuperior}vh ${paddingLateral}vw`, fontFamily: fuente, color: colorTexto }}
+          {/* Dimmer / atenuador de iluminación */}
+          <div className="absolute inset-0 bg-black pointer-events-none" style={{ opacity: (100 - (iluminacion ?? 100)) / 100 }} />
+          <div
+            ref={blockRef}
+            className="relative z-10 w-full text-center break-words transition-opacity duration-300 ease-in-out"
+            style={{ opacity: showText ? 1 : 0, padding: `${paddingSuperior}vh ${paddingLateral}vw`, fontFamily: fuente, color: colorTexto }}
+          >
+            {titulo && (
+              <h2 className={`text-[3.5vh] font-medium opacity-70 mb-[2vh] tracking-[0.2em] break-words ${mayusculas ? 'uppercase' : ''}`}>
+                {titulo}
+              </h2>
+            )}
+            <h1
+              ref={textRef}
+              style={{
+                fontSize: fontSizePx + 'px',
+                lineHeight: 1.15,
+                fontWeight: negrita ? 900 : 700,
+                textShadow: `0 4px 16px ${colorSombra}, 0 0 40px ${colorSombra}`,
+                WebkitTextStroke: strokeWidth > 0 ? `${strokeWidth}px ${strokeColor}` : undefined,
+              }}
+              className={`tracking-tight whitespace-pre-wrap break-words ${mayusculas ? 'uppercase' : ''}`}
             >
-              {titulo && (
-                <h2 className={`text-[3.5vh] font-medium opacity-70 mb-[2vh] tracking-[0.2em] break-words ${mayusculas ? 'uppercase' : ''}`}>
-                  {titulo}
-                </h2>
-              )}
-              <h1
-                ref={textRef}
-                style={{
-                  fontSize: fontSizePx + 'px',
-                  lineHeight: 1.15,
-                  fontWeight: negrita ? 900 : 700,
-                  textShadow: `0 4px 16px ${colorSombra}, 0 0 40px ${colorSombra}`,
-                  WebkitTextStroke: strokeWidth > 0 ? `${strokeWidth}px ${strokeColor}` : undefined,
-                }}
-                className={`tracking-tight whitespace-pre-wrap break-words ${mayusculas ? 'uppercase' : ''}`}
-              >
-                {texto}
-              </h1>
+              {texto}
+            </h1>
+          </div>
+          {/* Pie de foto */}
+          {mostrarPieFoto && pieFoto && (
+            <div className="absolute bottom-6 left-0 right-0 z-10 text-center px-6">
+              <span className="inline-block bg-black/60 text-white/80 text-sm px-4 py-1.5 rounded-full">{pieFoto}</span>
             </div>
           )}
         </div>
       )}
       {alertaEmergencia.visible && alertaEmergencia.texto && (
-        <div className="fixed bottom-4 left-6 right-6 z-50 bg-amber-600/95 text-white text-2xl font-bold tracking-wide py-3 px-8 rounded-xl shadow-2xl text-center break-words">
-          ⚠️ AVISO: {alertaEmergencia.texto}
+        <div className="fixed bottom-4 left-6 right-6 z-50 overflow-hidden bg-amber-600/95 text-white rounded-xl shadow-2xl py-3">
+          <div className="ticker-marquee" style={{ animationDuration: `${velocidadCintillo ?? 25}s` }}>
+            <span className="text-2xl font-bold tracking-wide px-8">⚠️ AVISO: {alertaEmergencia.texto}</span>
+          </div>
         </div>
       )}
     </>

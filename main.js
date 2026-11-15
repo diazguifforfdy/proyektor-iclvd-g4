@@ -583,6 +583,54 @@ ipcMain.handle('open-external', async (event, url) => {
   }
 });
 
+// Abre o reubica la ventana del proyector en el monitor externo (hot-plug HDMI)
+async function abrirProyector() {
+  const displays = screen.getAllDisplays();
+  const external = displays.find((d) => d.bounds.x !== 0 || d.bounds.y !== 0);
+  if (!external) return { error: 'No se detectó un monitor externo (HDMI). Conéctalo y vuelve a intentarlo.' };
+
+  if (!projectorWindow || projectorWindow.isDestroyed()) {
+    projectorWindow = new BrowserWindow({
+      width: external.bounds.width,
+      height: external.bounds.height,
+      title: 'Proyector - ICLVD',
+      autoHideMenuBar: true,
+      webPreferences: { nodeIntegration: false, contextIsolation: true, preload: path.join(__dirname, 'preload.js') },
+    });
+
+    let ok = false;
+    const devPortFile = path.join(__dirname, '.dev_port');
+    if (fs.existsSync(devPortFile)) {
+      try {
+        const p = Number(fs.readFileSync(devPortFile, 'utf8').trim());
+        if (!Number.isNaN(p)) {
+          try { await projectorWindow.loadURL(`http://127.0.0.1:${p}/#/projector`); ok = true; } catch (e) {}
+        }
+      } catch (e) {}
+    }
+    for (let p = 5173; p <= 5199 && !ok; p++) {
+      try { await projectorWindow.loadURL(`http://127.0.0.1:${p}/#/projector`); ok = true; } catch (e) {}
+    }
+    if (!ok) {
+      const projDist = path.join(__dirname, 'dist', 'index.html');
+      if (fs.existsSync(projDist)) projectorWindow.loadFile(projDist, { hash: '/projector' });
+    }
+  }
+
+  projectorWindow.setBounds({ x: external.bounds.x, y: external.bounds.y, width: external.bounds.width, height: external.bounds.height });
+  projectorWindow.setFullScreen(true);
+  projectorWindow.focus();
+  return { ok: true };
+}
+
+ipcMain.handle('projector-open', async () => {
+  try {
+    return await abrirProyector();
+  } catch (err) {
+    return { error: err.message || String(err) };
+  }
+});
+
 app.whenReady().then(() => {
   registerImageProtocol();
   createWindows();
