@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // Evita acumular listeners duplicados (útil con hot-reload / StrictMode).
     ipcRenderer.removeAllListeners('sync-projector');
     ipcRenderer.on('sync-projector', (_event, data) => callback(data));
+    return () => ipcRenderer.removeAllListeners('sync-projector');
   },
 
   // ---------- Canciones (persistencia real en disco) ----------

@@ -19,7 +19,7 @@ function registerImageProtocol() {
       const url = new URL(request.url);
       const filename = decodeURIComponent(url.pathname).replace(/^\/+/, '');
       // Evita path traversal (../)
-      const safe = path.normalize(filename).replace(/^(\.\.(\/|\\|$))+/, '');
+      const safe = path.basename(filename);
       const full = path.join(imagesDir, safe);
       if (!full.startsWith(imagesDir)) {
         return new Response('Forbidden', { status: 403 });
@@ -59,6 +59,7 @@ function createWindows() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
+      sandbox: true,
       preload: path.join(__dirname, 'preload.js'),
     },
   });
@@ -174,6 +175,7 @@ function createWindows() {
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
+        sandbox: true,
         preload: path.join(__dirname, 'preload.js'),
       },
     });
@@ -261,23 +263,55 @@ function createWindows() {
 }
 
 // --- Imagenes: carpeta y handlers IPC ---
-const imagesDir = path.join(__dirname, 'assets', 'images');
+// En producción (app empaquetada) los datos modificables se guardan en userData;
+// resources/app.asar es de solo lectura en Windows tras instalar.
+const userDataRoot = app.getPath('userData');
+const assetsRoot = app.isPackaged ? path.join(userDataRoot, 'assets') : path.join(__dirname, 'assets');
+const imagesDir = path.join(assetsRoot, 'images');
 const metadataFile = path.join(imagesDir, 'images.json');
-const songsDir = path.join(__dirname, 'assets', 'songs');
+const songsDir = path.join(assetsRoot, 'songs');
 const songsFile = path.join(songsDir, 'songs.json');
 
 function ensureAppDirs() {
   try {
     fs.mkdirSync(imagesDir, { recursive: true });
+    fs.mkdirSync(songsDir, { recursive: true });
+
+    // Seed: en empaquetado, copiar assets empaquetados (app.asar) a userData la primera vez
+    if (app.isPackaged) {
+      const bundledImages = path.join(__dirname, 'assets', 'images');
+      const bundledMeta = path.join(bundledImages, 'images.json');
+      if (!fs.existsSync(metadataFile) && fs.existsSync(bundledMeta)) {
+        try {
+          const meta = JSON.parse(fs.readFileSync(bundledMeta, 'utf8')) || [];
+          fs.writeFileSync(metadataFile, JSON.stringify(meta, null, 2));
+          for (const entry of (Array.isArray(meta) ? meta : [])) {
+            const src = path.join(bundledImages, entry.filename);
+            const dst = path.join(imagesDir, entry.filename);
+            if (fs.existsSync(src) && !fs.existsSync(dst)) {
+              fs.copyFileSync(src, dst);
+            }
+          }
+        } catch (e) {
+          console.warn('No se pudo sembrar imágenes empaquetadas:', e);
+        }
+      }
+      const bundledSongs = path.join(__dirname, 'assets', 'songs', 'songs.json');
+      if (!fs.existsSync(songsFile) && fs.existsSync(bundledSongs)) {
+        try { fs.copyFileSync(bundledSongs, songsFile); } catch (e) {
+          console.warn('No se pudo sembrar canciones empaquetadas:', e);
+        }
+      }
+    }
+
     if (!fs.existsSync(metadataFile)) {
       fs.writeFileSync(metadataFile, JSON.stringify([]));
     }
-    fs.mkdirSync(songsDir, { recursive: true });
     if (!fs.existsSync(songsFile)) {
       fs.writeFileSync(songsFile, JSON.stringify([]));
     }
   } catch (err) {
-    console.error('Error creando carpeta de imágenes:', err);
+    console.error('Error creando carpeta de datos:', err);
   }
 }
 
@@ -343,13 +377,17 @@ ipcMain.handle('images/update-metadata', async (event, metadata) => {
 
 ipcMain.handle('images/delete', async (event, filename) => {
   try {
-    const metadata = JSON.parse(fs.readFileSync(metadataFile, 'utf8')) || [];
-    const entry = metadata.find((m) => m.filename === filename);
-    if (entry?.path && fs.existsSync(entry.path)) {
-      try { fs.unlinkSync(entry.path); } catch (err) {
-        console.warn('No se pudo borrar el archivo del disco', entry.path, err);
+    // Sanitiza el nombre: solo el base (bloquea path traversal)
+    const safe = path.basename(String(filename || ''));
+    if (safe) {
+      const full = path.join(imagesDir, safe);
+      if (fs.existsSync(full)) {
+        try { fs.unlinkSync(full); } catch (err) {
+          console.warn('No se pudo borrar el archivo del disco', full, err);
+        }
       }
     }
+    const metadata = JSON.parse(fs.readFileSync(metadataFile, 'utf8')) || [];
     const next = metadata.filter((m) => m.filename !== filename);
     fs.writeFileSync(metadataFile, JSON.stringify(next, null, 2));
     return next;
@@ -595,7 +633,7 @@ async function abrirProyector() {
       height: external.bounds.height,
       title: 'Proyector - ICLVD',
       autoHideMenuBar: true,
-      webPreferences: { nodeIntegration: false, contextIsolation: true, preload: path.join(__dirname, 'preload.js') },
+      webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.js') },
     });
 
     let ok = false;

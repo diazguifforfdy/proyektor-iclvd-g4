@@ -2352,7 +2352,7 @@ function Proyector() {
     const api = window.electronAPI;
     if (!api || typeof api.onProjectorUpdate !== 'function') return;
 
-    api.onProjectorUpdate((data) => {
+    const off = api.onProjectorUpdate((data) => {
       if (data && typeof data === 'object') {
         useStore.setState({
           texto: data.texto,
@@ -2380,6 +2380,7 @@ function Proyector() {
         });
       }
     });
+    return () => { if (off) off(); };
   }, []);
 
   // Auto-fit: escala la fuente para que el contenido nunca desborde el viewport
