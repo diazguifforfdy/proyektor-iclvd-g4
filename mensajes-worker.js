@@ -20,7 +20,7 @@ async function doOpenDb() {
   const mod = await import('@sqlite.org/sqlite-wasm');
   sqlite3 = await mod.default();
 
-  const dbPath = path.join(__dirname, 'data', 'mensajes.db');
+  const dbPath = process.env.ICLVD_DB_PATH || path.join(__dirname, 'data', 'mensajes.db');
   if (!fs.existsSync(dbPath)) {
     throw new Error('No se encontró data/mensajes.db. Ejecuta "npm run crear-db".');
   }

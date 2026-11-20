@@ -37,7 +37,8 @@
     ],
     "extraResources": [
       { "from": "assets/images", "to": "assets/images" },
-      { "from": "assets/songs", "to": "assets/songs" }
+      { "from": "assets/songs", "to": "assets/songs" },
+      { "from": "data/mensajes.db", "to": "data/mensajes.db" }
     ],
     "win": {
       "target": [

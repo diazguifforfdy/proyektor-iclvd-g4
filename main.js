@@ -273,6 +273,12 @@ const metadataFile = path.join(imagesDir, 'images.json');
 const songsDir = path.join(assetsRoot, 'songs');
 const songsFile = path.join(songsDir, 'songs.json');
 
+// Base de datos de mensajes: en producción se lee desde userData (escribible);
+// en desarrollo se usa la copia local en ./data.
+const dbPath = app.isPackaged
+  ? path.join(userDataRoot, 'data', 'mensajes.db')
+  : path.join(__dirname, 'data', 'mensajes.db');
+
 function ensureAppDirs() {
   try {
     fs.mkdirSync(imagesDir, { recursive: true });
@@ -301,6 +307,18 @@ function ensureAppDirs() {
       if (!fs.existsSync(songsFile) && fs.existsSync(bundledSongs)) {
         try { fs.copyFileSync(bundledSongs, songsFile); } catch (e) {
           console.warn('No se pudo sembrar canciones empaquetadas:', e);
+        }
+      }
+
+      // Seed de la base de datos de mensajes: copiarla de resources/data a userData
+      const bundledDb = path.join(process.resourcesPath, 'data', 'mensajes.db');
+      if (!fs.existsSync(dbPath) && fs.existsSync(bundledDb)) {
+        try {
+          fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+          fs.copyFileSync(bundledDb, dbPath);
+          console.log('[seed] base de datos de mensajes copiada a', dbPath);
+        } catch (e) {
+          console.warn('No se pudo sembrar la base de datos de mensajes:', e);
         }
       }
     }
@@ -514,7 +532,8 @@ function startMensajesWorker() {
     try {
       worker = utilityProcess.fork(path.join(__dirname, 'mensajes-worker.js'), [], {
         serviceName: 'mensajes-worker',
-        stdio: 'inherit'
+        stdio: 'inherit',
+        env: { ...process.env, ICLVD_DB_PATH: dbPath }
       });
     } catch (err) {
       return reject(err);
