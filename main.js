@@ -184,6 +184,7 @@ function createWindows() {
       height: 600,
       title: "Proyector - ICLVD",
       autoHideMenuBar: true, // Oculta el menú para que se vea limpio
+      backgroundColor: "#000000", // negro absoluto: evita destello blanco
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
@@ -203,37 +204,47 @@ function createWindows() {
       projectorWindow.setFullScreen(true);
     }
 
-    // Carga la ruta específica del proyector usando el Hash del router
-    (async () => {
-      // Try .dev_port first, then probe range
-      let ok = false;
-      const devPortFile = path.join(__dirname, '.dev_port');
-      if (fs.existsSync(devPortFile)) {
-        try {
-          const content = fs.readFileSync(devPortFile, 'utf8').trim();
-          const p = Number(content);
-          if (!Number.isNaN(p)) {
+    // Carga la ruta específica del proyector usando el Hash del router (HashRouter: #/projector)
+    if (app.isPackaged) {
+      // En producción carga directamente el build empaquetado (sin probar localhost)
+      const projDist = path.join(__dirname, 'dist', 'index.html');
+      if (fs.existsSync(projDist)) {
+        projectorWindow.loadFile(projDist, { hash: '/projector' });
+      } else {
+        projectorWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<h2>Proyector: no se encontró dist/index.html.</h2>'));
+      }
+    } else {
+      (async () => {
+        // Try .dev_port first, then probe range
+        let ok = false;
+        const devPortFile = path.join(__dirname, '.dev_port');
+        if (fs.existsSync(devPortFile)) {
+          try {
+            const content = fs.readFileSync(devPortFile, 'utf8').trim();
+            const p = Number(content);
+            if (!Number.isNaN(p)) {
+              const projUrl = `http://127.0.0.1:${p}/#/projector`;
+              ok = await tryLoadURL(projectorWindow, projUrl, 3, 700);
+            }
+          } catch (e) {}
+        }
+        if (!ok) {
+          for (let p = 5173; p <= 5199; p++) {
             const projUrl = `http://127.0.0.1:${p}/#/projector`;
-            ok = await tryLoadURL(projectorWindow, projUrl, 3, 700);
+            const ok2 = await tryLoadURL(projectorWindow, projUrl, 3, 700);
+            if (ok2) { ok = true; break; }
           }
-        } catch (e) {}
-      }
-      if (!ok) {
-        for (let p = 5173; p <= 5199; p++) {
-          const projUrl = `http://127.0.0.1:${p}/#/projector`;
-          const ok2 = await tryLoadURL(projectorWindow, projUrl, 3, 700);
-          if (ok2) { ok = true; break; }
         }
-      }
-      if (!ok) {
-        const projDist = path.join(__dirname, 'dist', 'index.html');
-        if (fs.existsSync(projDist)) {
-          projectorWindow.loadFile(projDist, { hash: '/projector' });
-        } else {
-          projectorWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<h2>Proyector: Dev server no disponible.</h2>'));
+        if (!ok) {
+          const projDist = path.join(__dirname, 'dist', 'index.html');
+          if (fs.existsSync(projDist)) {
+            projectorWindow.loadFile(projDist, { hash: '/projector' });
+          } else {
+            projectorWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<h2>Proyector: Dev server no disponible.</h2>'));
+          }
         }
-      }
-    })();
+      })();
+    }
 
     projectorWindow.webContents?.on('console-message', (event, level, message, line, sourceId) => {
       console.log(`[projector console] [level ${level}] ${message} (${sourceId}:${line})`);
@@ -245,7 +256,12 @@ function createWindows() {
     // Reenvía el último estado conocido cuando el proyector termine de cargar
     projectorWindow.webContents?.on('did-finish-load', () => {
       if (lastProjectorState) {
-        projectorWindow.webContents.send('sync-projector', lastProjectorState);
+        // Pequeño retardo para asegurar que React ya montó y registró el listener
+        setTimeout(() => {
+          if (projectorWindow && !projectorWindow.isDestroyed()) {
+            projectorWindow.webContents.send('sync-projector', lastProjectorState);
+          }
+        }, 300);
       }
     });
   }
@@ -664,25 +680,43 @@ async function abrirProyector() {
       height: external.bounds.height,
       title: 'Proyector - ICLVD',
       autoHideMenuBar: true,
+      backgroundColor: '#000000',
       webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.js') },
     });
 
-    let ok = false;
-    const devPortFile = path.join(__dirname, '.dev_port');
-    if (fs.existsSync(devPortFile)) {
-      try {
-        const p = Number(fs.readFileSync(devPortFile, 'utf8').trim());
-        if (!Number.isNaN(p)) {
-          try { await projectorWindow.loadURL(`http://127.0.0.1:${p}/#/projector`); ok = true; } catch (e) {}
-        }
-      } catch (e) {}
-    }
-    for (let p = 5173; p <= 5199 && !ok; p++) {
-      try { await projectorWindow.loadURL(`http://127.0.0.1:${p}/#/projector`); ok = true; } catch (e) {}
-    }
-    if (!ok) {
+    // Reenvía el estado actual (EN VIVO) cuando el proyector termine de cargar
+    projectorWindow.webContents?.on('did-finish-load', () => {
+      if (lastProjectorState) {
+        setTimeout(() => {
+          if (projectorWindow && !projectorWindow.isDestroyed()) {
+            projectorWindow.webContents.send('sync-projector', lastProjectorState);
+          }
+        }, 300);
+      }
+    });
+
+    if (app.isPackaged) {
+      // En producción carga directamente el build empaquetado (sin probar localhost)
       const projDist = path.join(__dirname, 'dist', 'index.html');
       if (fs.existsSync(projDist)) projectorWindow.loadFile(projDist, { hash: '/projector' });
+    } else {
+      let ok = false;
+      const devPortFile = path.join(__dirname, '.dev_port');
+      if (fs.existsSync(devPortFile)) {
+        try {
+          const p = Number(fs.readFileSync(devPortFile, 'utf8').trim());
+          if (!Number.isNaN(p)) {
+            try { await projectorWindow.loadURL(`http://127.0.0.1:${p}/#/projector`); ok = true; } catch (e) {}
+          }
+        } catch (e) {}
+      }
+      for (let p = 5173; p <= 5199 && !ok; p++) {
+        try { await projectorWindow.loadURL(`http://127.0.0.1:${p}/#/projector`); ok = true; } catch (e) {}
+      }
+      if (!ok) {
+        const projDist = path.join(__dirname, 'dist', 'index.html');
+        if (fs.existsSync(projDist)) projectorWindow.loadFile(projDist, { hash: '/projector' });
+      }
     }
   }
 
