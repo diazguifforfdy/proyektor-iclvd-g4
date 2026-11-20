@@ -57,6 +57,8 @@ function createWindows() {
     width: 1200,
     height: 800,
     title: "Panel del Operador - ICLVD",
+    show: false,
+    backgroundColor: "#0f172a",
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -65,8 +67,7 @@ function createWindows() {
     },
   });
 
-  // Carga la URL de desarrollo de Vite
-  const devUrl = 'http://127.0.0.1:5173';
+  // Carga del build empaquetado (dist/index.html)
   const distIndex = path.join(__dirname, 'dist', 'index.html');
 
   // Try to load dev server, retry a few times, then fallback to built dist
@@ -98,33 +99,43 @@ function createWindows() {
     return false;
   }
 
-  (async () => {
-    // Prefer explicit port written by start-dev.js (if present)
-    const devPortFile = path.join(__dirname, '.dev_port');
-    let ok = false;
-    if (fs.existsSync(devPortFile)) {
-      try {
-        const content = fs.readFileSync(devPortFile, 'utf8').trim();
-        const p = Number(content);
-        if (!Number.isNaN(p)) {
-          ok = await tryLoadURL(mainWindow, `http://127.0.0.1:${p}`, 5, 700);
+  // En producción carga directamente dist/index.html: sin probar el dev server,
+  // lo que evitaba arranques lentos y la ventana en about:blank (Quirks Mode).
+  if (app.isPackaged) {
+    if (fs.existsSync(distIndex)) {
+      mainWindow.loadFile(distIndex);
+    } else {
+      mainWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<h2>No se encontró dist/index.html.</h2><p>Reinstala la aplicación.</p>'));
+    }
+  } else {
+    (async () => {
+      // Prefer explicit port written by start-dev.js (if present)
+      const devPortFile = path.join(__dirname, '.dev_port');
+      let ok = false;
+      if (fs.existsSync(devPortFile)) {
+        try {
+          const content = fs.readFileSync(devPortFile, 'utf8').trim();
+          const p = Number(content);
+          if (!Number.isNaN(p)) {
+            ok = await tryLoadURL(mainWindow, `http://127.0.0.1:${p}`, 5, 700);
+          }
+        } catch (e) {
+          // ignore and fall back to range probe
         }
-      } catch (e) {
-        // ignore and fall back to range probe
       }
-    }
-    if (!ok) {
-      ok = await tryLoadDevRange(mainWindow, 5173, 5199, 4, 700);
-    }
-    if (!ok) {
-      if (fs.existsSync(distIndex)) {
-        mainWindow.loadFile(distIndex);
-      } else {
-        // If no dist, show a friendly error page
-        mainWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<h2>Dev server no disponible y no se encontró build.</h2><p>Ejecuta <code>npm run dev</code> o construye la app.</p>'));
+      if (!ok) {
+        ok = await tryLoadDevRange(mainWindow, 5173, 5199, 4, 700);
       }
-    }
-  })();
+      if (!ok) {
+        if (fs.existsSync(distIndex)) {
+          mainWindow.loadFile(distIndex);
+        } else {
+          // If no dist, show a friendly error page
+          mainWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<h2>Dev server no disponible y no se encontró build.</h2><p>Ejecuta <code>npm run dev</code> o construye la app.</p>'));
+        }
+      }
+    })();
+  }
   mainWindow.webContents?.on('dom-ready', async () => {
     try {
       const bodyText = await mainWindow.webContents.executeJavaScript('document.body.innerText.slice(0,400)');
@@ -257,8 +268,8 @@ function createWindows() {
     app.quit();
   });
 
-  // Ensure operator window is focused and visible
-  mainWindow.on('ready-to-show', () => {
+  // Muestra la ventana solo cuando el contenido está listo (evita about:blank / destello blanco)
+  mainWindow.once('ready-to-show', () => {
     try { mainWindow.show(); mainWindow.focus(); } catch (e) {}
   });
 }
@@ -273,10 +284,10 @@ const metadataFile = path.join(imagesDir, 'images.json');
 const songsDir = path.join(assetsRoot, 'songs');
 const songsFile = path.join(songsDir, 'songs.json');
 
-// Base de datos de mensajes: en producción se lee desde userData (escribible);
-// en desarrollo se usa la copia local en ./data.
+// Base de datos de mensajes (solo lectura): en producción se lee directamente
+// desde resources/data (no se copia a userData); en desarrollo desde ./data.
 const dbPath = app.isPackaged
-  ? path.join(userDataRoot, 'data', 'mensajes.db')
+  ? path.join(process.resourcesPath, 'data', 'mensajes.db')
   : path.join(__dirname, 'data', 'mensajes.db');
 
 function ensureAppDirs() {
@@ -310,15 +321,15 @@ function ensureAppDirs() {
         }
       }
 
-      // Seed de la base de datos de mensajes: copiarla de resources/data a userData
-      const bundledDb = path.join(process.resourcesPath, 'data', 'mensajes.db');
-      if (!fs.existsSync(dbPath) && fs.existsSync(bundledDb)) {
+      // Limpieza: eliminar cualquier copia obsoleta/parcial de mensajes.db que
+      // haya quedado en userData (la base ya no se copia a userData, se lee directo).
+      const staleDb = path.join(userDataRoot, 'data', 'mensajes.db');
+      if (fs.existsSync(staleDb)) {
         try {
-          fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-          fs.copyFileSync(bundledDb, dbPath);
-          console.log('[seed] base de datos de mensajes copiada a', dbPath);
+          fs.rmSync(staleDb, { force: true });
+          console.log('[limpieza] copia obsoleta de mensajes.db eliminada:', staleDb);
         } catch (e) {
-          console.warn('No se pudo sembrar la base de datos de mensajes:', e);
+          console.warn('No se pudo eliminar la copia obsoleta de mensajes.db:', e);
         }
       }
     }
