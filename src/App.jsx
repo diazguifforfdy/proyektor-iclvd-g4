@@ -653,7 +653,6 @@ function Operador() {
     if (typeof api.onUpdaterAvailable === 'function') offs.push(api.onUpdaterAvailable((info) => setUpdateDisponible(info)));
     if (typeof api.onUpdaterProgress === 'function') offs.push(api.onUpdaterProgress((p) => setUpdateProgreso(p)));
     if (typeof api.onUpdaterDownloaded === 'function') offs.push(api.onUpdaterDownloaded(() => { setUpdateListo(true); setUpdateProgreso(null); setUpdateDisponible(null); }));
-    if (typeof api.onUpdaterError === 'function') offs.push(api.onUpdaterError((d) => { setUpdateProgreso(null); if (d && d.message) mostrarAviso('Error al actualizar: ' + d.message); }));
     if (typeof api.getVersion === 'function') api.getVersion().then((v) => setVersionApp(v || '')).catch(() => {});
     return () => offs.forEach((off) => { if (off) off(); });
   }, []);
@@ -2243,7 +2242,11 @@ function Operador() {
                 Versión instalada: <span className="font-mono text-zinc-200">{versionApp || '—'}</span>
               </p>
               <button
-                onClick={() => window.electronAPI?.checkForUpdates?.()}
+                onClick={async () => {
+                  const r = await window.electronAPI?.checkForUpdates?.();
+                  if (r && r.error) mostrarAviso(r.error);
+                  else if (r && !r.version) mostrarAviso('No hay actualizaciones disponibles en este momento');
+                }}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-white text-xs font-semibold transition"
               >
                 <RotateCcw size={14} /> Buscar actualizaciones
@@ -2378,7 +2381,7 @@ function Operador() {
       )}
 
       {aviso && (
-        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-[70] px-4 py-2.5 rounded-xl bg-zinc-900/95 border border-amber-500/40 text-amber-200 text-sm shadow-2xl animate-in fade-in slide-in-from-bottom-2">
+        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-[70] max-w-[90vw] px-4 py-2.5 rounded-xl bg-zinc-900/95 border border-amber-500/40 text-amber-200 text-sm shadow-2xl animate-in fade-in slide-in-from-bottom-2 line-clamp-2">
           {aviso}
         </div>
       )}
@@ -2417,9 +2420,9 @@ function PanelServicio({ cancionSeleccionada = null, onActivarItem = null }) {
         <div className="aspect-video w-full bg-black border border-zinc-800 rounded-lg shadow-inner overflow-hidden relative flex flex-col justify-center items-center p-3 text-center">
           <div className="absolute inset-0 flex flex-col justify-center items-center p-3 text-center preview-fondo" style={{ background: fondo, backgroundSize: modoImagen === 'cover' ? 'cover' : modoImagen === 'fill' ? '100% 100%' : 'contain' }}>
             {!isBlackout && showText && (
-              <div className="animate-in fade-in zoom-in duration-300 w-full break-words">
-                {titulo && <div className="text-[10px] opacity-60 mb-1 uppercase tracking-widest text-white break-words">{titulo}</div>}
-                <div className="text-sm md:text-base leading-snug font-bold text-white drop-shadow break-words">{texto}</div>
+              <div className="animate-in fade-in zoom-in duration-300 w-full break-normal">
+                {titulo && <div className="text-[10px] opacity-60 mb-1 uppercase tracking-widest text-white break-normal">{titulo}</div>}
+                <div className="text-sm md:text-base leading-snug font-bold text-white drop-shadow break-normal">{texto}</div>
               </div>
             )}
           </div>
@@ -2544,7 +2547,7 @@ function Proyector() {
       const maxH = container.clientHeight;
       const mide = (size) => {
         el.style.fontSize = size + 'px';
-        return block.scrollHeight <= maxH + 1 && block.scrollWidth <= maxW + 1;
+        return block.scrollHeight <= maxH + 1 && block.scrollWidth <= maxW - 16;
       };
       // búsqueda binaria del mayor tamaño que cabe
       let lo = 16;
@@ -2585,11 +2588,11 @@ function Proyector() {
           <div className="absolute inset-0 bg-black pointer-events-none" style={{ opacity: (100 - (iluminacion ?? 100)) / 100 }} />
           <div
             ref={blockRef}
-            className="relative z-10 w-full text-center break-words transition-opacity duration-300 ease-in-out"
+            className="relative z-10 w-full text-center break-normal transition-opacity duration-300 ease-in-out"
             style={{ opacity: showText ? 1 : 0, padding: `${paddingSuperior}vh ${paddingLateral}vw`, fontFamily: fuente, color: colorTexto }}
           >
             {titulo && (
-              <h2 className={`text-[3.5vh] font-medium opacity-70 mb-[2vh] tracking-[0.2em] break-words ${mayusculas ? 'uppercase' : ''}`}>
+              <h2 className={`text-[3.5vh] font-medium opacity-70 mb-[2vh] tracking-[0.2em] break-normal ${mayusculas ? 'uppercase' : ''}`}>
                 {titulo}
               </h2>
             )}
@@ -2602,7 +2605,7 @@ function Proyector() {
                 textShadow: `0 4px 16px ${colorSombra}, 0 0 40px ${colorSombra}`,
                 WebkitTextStroke: strokeWidth > 0 ? `${strokeWidth}px ${strokeColor}` : undefined,
               }}
-              className={`tracking-tight whitespace-pre-wrap break-words ${mayusculas ? 'uppercase' : ''}`}
+              className={`tracking-tight whitespace-pre-wrap break-normal ${mayusculas ? 'uppercase' : ''}`}
             >
               {texto}
             </h1>

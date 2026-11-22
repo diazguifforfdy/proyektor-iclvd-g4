@@ -775,17 +775,21 @@ if (app.isPackaged) {
 }
 
 autoUpdater.on('update-available', (info) => sendUpdater('updater:available', info));
-autoUpdater.on('update-not-available', (info) => sendUpdater('updater:not-available', info));
 autoUpdater.on('download-progress', (p) => sendUpdater('updater:progress', p));
 autoUpdater.on('update-downloaded', (info) => sendUpdater('updater:downloaded', info));
-autoUpdater.on('error', (err) => sendUpdater('updater:error', { message: String(err && err.message ? err.message : err) }));
+// Los errores del updater (404, sin internet, repo privado) se registran en consola
+// pero NUNCA se exponen al renderer: evita banners gigantes con headers HTTP crudos.
+autoUpdater.on('error', (err) => {
+  console.error('[updater]', err && err.message ? err.message : err);
+});
 
 ipcMain.handle('updater:check', async () => {
   try {
     const result = await autoUpdater.checkForUpdates();
     return { ok: true, version: result && result.updateInfo ? result.updateInfo.version : null };
   } catch (err) {
-    return { error: err.message || String(err) };
+    // Mensaje corto y limpio para el usuario (sin headers/JSON crudos)
+    return { error: 'No hay actualizaciones disponibles en este momento' };
   }
 });
 
