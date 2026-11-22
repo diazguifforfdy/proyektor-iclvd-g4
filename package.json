@@ -33,6 +33,7 @@
       "main.js",
       "preload.js",
       "mensajes-worker.js",
+      "build/icon.png",
       "package.json"
     ],
     "extraResources": [
@@ -41,6 +42,7 @@
       { "from": "data/mensajes.db", "to": "data/mensajes.db" }
     ],
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         {
           "target": "nsis",
@@ -53,7 +55,9 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true
+      "createDesktopShortcut": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
     },
     "publish": {
       "provider": "github",

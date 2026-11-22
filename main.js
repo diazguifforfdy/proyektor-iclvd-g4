@@ -60,6 +60,7 @@ function createWindows() {
     show: false,
     backgroundColor: "#0f172a",
     autoHideMenuBar: true, // oculta la barra de menú nativa (File/Edit/View) en producción
+    icon: path.join(__dirname, "build", "icon.png"),
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -186,6 +187,7 @@ function createWindows() {
       title: "Proyector - ICLVD",
       autoHideMenuBar: true, // Oculta el menú para que se vea limpio
       backgroundColor: "#000000", // negro absoluto: evita destello blanco
+      icon: path.join(__dirname, "build", "icon.png"),
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
@@ -685,6 +687,7 @@ async function abrirProyector() {
       title: 'Proyector - ICLVD',
       autoHideMenuBar: true,
       backgroundColor: '#000000',
+      icon: path.join(__dirname, "build", "icon.png"),
       webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.js') },
     });
 
