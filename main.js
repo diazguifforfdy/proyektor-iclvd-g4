@@ -59,14 +59,6 @@ function registerImageProtocol() {
 }
 
 function createWindows() {
-  // Detectamos las pantallas conectadas
-  const displays = screen.getAllDisplays();
-  
-  // Intentamos encontrar una pantalla que no sea la principal (el proyector)
-  const externalDisplay = displays.find((display) => {
-    return display.bounds.x !== 0 || display.bounds.y !== 0;
-  });
-
   // 1. VENTANA DEL OPERADOR (La que tú controlas)
   mainWindow = new BrowserWindow({
     width: 1200,
@@ -192,114 +184,8 @@ function createWindows() {
     console.error('[renderer] crashed');
   });
   
-  // Abre las herramientas de desarrollo para depurar el "blanco"
-  // mainWindow.webContents.openDevTools();
-
-  // 2. VENTANA DEL PROYECTOR (La que ve el público)
-  // Only create the projector window if there's an external display or env forces it
-  if (externalDisplay || process.env.FORCE_PROJECTOR === '1') {
-    projectorWindow = new BrowserWindow({
-      width: 800,
-      height: 600,
-      title: "Vision ICLVD - Proyector",
-      autoHideMenuBar: true, // Oculta el menú para que se vea limpio
-      backgroundColor: "#000000", // negro absoluto: evita destello blanco
-      icon: path.join(__dirname, "build", "icon.png"),
-      webPreferences: {
-        nodeIntegration: false,
-        contextIsolation: true,
-        sandbox: true,
-        preload: path.join(__dirname, 'preload.js'),
-      },
-    });
-
-    // Si hay un monitor secundario, movemos la ventana allí automáticamente
-    if (externalDisplay) {
-      projectorWindow.setBounds({
-        x: externalDisplay.bounds.x,
-        y: externalDisplay.bounds.y,
-        width: externalDisplay.bounds.width,
-        height: externalDisplay.bounds.height
-      });
-      projectorWindow.setFullScreen(true);
-    }
-
-    // Carga la ruta específica del proyector usando el Hash del router (HashRouter: #/projector)
-    if (app.isPackaged) {
-      // En producción carga directamente el build empaquetado (sin probar localhost)
-      const projDist = path.join(__dirname, 'dist', 'index.html');
-      if (fs.existsSync(projDist)) {
-        projectorWindow.loadFile(projDist, { hash: '/projector' });
-      } else {
-        projectorWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<h2>Proyector: no se encontró dist/index.html.</h2>'));
-      }
-    } else {
-      (async () => {
-        // Try .dev_port first, then probe range
-        let ok = false;
-        const devPortFile = path.join(__dirname, '.dev_port');
-        if (fs.existsSync(devPortFile)) {
-          try {
-            const content = fs.readFileSync(devPortFile, 'utf8').trim();
-            const p = Number(content);
-            if (!Number.isNaN(p)) {
-              const projUrl = `http://127.0.0.1:${p}/#/projector`;
-              ok = await tryLoadURL(projectorWindow, projUrl, 3, 700);
-            }
-          } catch (e) {}
-        }
-        if (!ok) {
-          for (let p = 5173; p <= 5199; p++) {
-            const projUrl = `http://127.0.0.1:${p}/#/projector`;
-            const ok2 = await tryLoadURL(projectorWindow, projUrl, 3, 700);
-            if (ok2) { ok = true; break; }
-          }
-        }
-        if (!ok) {
-          const projDist = path.join(__dirname, 'dist', 'index.html');
-          if (fs.existsSync(projDist)) {
-            projectorWindow.loadFile(projDist, { hash: '/projector' });
-          } else {
-            projectorWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<h2>Proyector: Dev server no disponible.</h2>'));
-          }
-        }
-      })();
-    }
-
-    projectorWindow.webContents?.on('console-message', (event, level, message, line, sourceId) => {
-      if (app.isPackaged) return;
-      console.log(`[projector console] [level ${level}] ${message} (${sourceId}:${line})`);
-    });
-    projectorWindow.webContents?.on('did-fail-load', (e, errorCode, errorDescription, validatedURL) => {
-      console.error('[projector] did-fail-load', errorCode, errorDescription, validatedURL);
-    });
-
-    // Reenvía el último estado conocido cuando el proyector termine de cargar
-    projectorWindow.webContents?.on('did-finish-load', () => {
-      if (lastProjectorState) {
-        // Pequeño retardo para asegurar que React ya montó y registró el listener
-        setTimeout(() => {
-          if (projectorWindow && !projectorWindow.isDestroyed()) {
-            projectorWindow.webContents.send('sync-projector', lastProjectorState);
-          }
-        }, 300);
-      }
-    });
-  }
-  if (projectorWindow) projectorWindow.webContents?.on('dom-ready', async () => {
-    if (app.isPackaged) return;
-    try {
-      const bodyText = await projectorWindow.webContents.executeJavaScript('document.body.innerText.slice(0,400)');
-      const childCount = await projectorWindow.webContents.executeJavaScript('document.body.children.length');
-      console.log('[projector dom-ready] body length', (bodyText || '').length, 'children', childCount);
-      console.log('[projector dom-ready] body preview:', bodyText);
-    } catch (e) {
-      console.error('Error reading projector DOM:', e);
-    }
-  });
-
-  // También puedes abrir herramientas aquí si es necesario
-  // projectorWindow.webContents.openDevTools();
+  // La ventana del proyector ya NO se abre automáticamente al iniciar.
+  // Se abre/cierra con el botón "Proyector" (projector-open / projector:close).
 
   // Si cierras la ventana del operador, se cierra toda la aplicación
   mainWindow.on('closed', () => {
@@ -693,6 +579,14 @@ ipcMain.handle('open-external', async (event, url) => {
   }
 });
 
+// Notifica al renderer el estado real (abierta/cerrada) de la ventana del proyector.
+function sendProjectorState() {
+  const open = !!(projectorWindow && !projectorWindow.isDestroyed());
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('projector:state', { open });
+  }
+}
+
 // Abre o reubica la ventana del proyector en el monitor externo (hot-plug HDMI)
 async function abrirProyector() {
   const displays = screen.getAllDisplays();
@@ -708,6 +602,22 @@ async function abrirProyector() {
       backgroundColor: '#000000',
       icon: path.join(__dirname, "build", "icon.png"),
       webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.js') },
+    });
+
+    // Sincroniza el estado cuando la ventana del proyector se cierre (por cualquier vía)
+    projectorWindow.on('closed', () => {
+      projectorWindow = null;
+      sendProjectorState();
+    });
+
+    // Permite alternar pantalla completa con F11
+    projectorWindow.webContents?.on('before-input-event', (event, input) => {
+      if (input.type === 'keyDown' && input.key === 'F11') {
+        event.preventDefault();
+        if (projectorWindow && !projectorWindow.isDestroyed()) {
+          projectorWindow.setFullScreen(!projectorWindow.isFullScreen());
+        }
+      }
     });
 
     // Reenvía el estado actual (EN VIVO) cuando el proyector termine de cargar
@@ -749,12 +659,42 @@ async function abrirProyector() {
   projectorWindow.setBounds({ x: external.bounds.x, y: external.bounds.y, width: external.bounds.width, height: external.bounds.height });
   projectorWindow.setFullScreen(true);
   projectorWindow.focus();
+  sendProjectorState();
   return { ok: true };
 }
 
 ipcMain.handle('projector-open', async () => {
   try {
     return await abrirProyector();
+  } catch (err) {
+    return { error: err.message || String(err) };
+  }
+});
+
+ipcMain.handle('projector:close', async () => {
+  try {
+    if (projectorWindow && !projectorWindow.isDestroyed()) {
+      projectorWindow.close(); // dispara 'closed' -> sendProjectorState()
+    } else {
+      sendProjectorState();
+    }
+    return { ok: true };
+  } catch (err) {
+    return { error: err.message || String(err) };
+  }
+});
+
+ipcMain.handle('projector:status', async () => {
+  return { open: !!(projectorWindow && !projectorWindow.isDestroyed()) };
+});
+
+ipcMain.handle('projector:toggle-fullscreen', async () => {
+  try {
+    if (projectorWindow && !projectorWindow.isDestroyed()) {
+      projectorWindow.setFullScreen(!projectorWindow.isFullScreen());
+      return { fullscreen: projectorWindow.isFullScreen() };
+    }
+    return { error: 'El proyector no está abierto.' };
   } catch (err) {
     return { error: err.message || String(err) };
   }

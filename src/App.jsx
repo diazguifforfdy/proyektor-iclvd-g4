@@ -554,7 +554,7 @@ const Reloj = React.memo(function Reloj() {
 });
 
 function Operador() {
-  const { texto, titulo, fondo, enviarTexto, setFondo, toggleBlackout, toggleText, isBlackout, showText, setEstado, fuente, negrita, autoSize, mayusculas, colorTexto, colorSombra, paddingSuperior, paddingLateral, strokeWidth, strokeColor, alineacionVertical, listaCulto, agregarAListaCulto, quitarDeListaCulto, moverItemListaCulto, vaciarListaCulto, alertaEmergencia, setAlertaEmergencia, iluminacion, modoImagen, mostrarPieFoto, pieFoto } = useStore();
+  const { texto, titulo, fondo, enviarTexto, setFondo, toggleBlackout, toggleText, isBlackout, showText, setEstado, fuente, negrita, autoSize, tamanoLetra, mayusculas, colorTexto, colorSombra, paddingSuperior, paddingLateral, strokeWidth, strokeColor, alineacionVertical, listaCulto, agregarAListaCulto, quitarDeListaCulto, moverItemListaCulto, vaciarListaCulto, alertaEmergencia, setAlertaEmergencia, iluminacion, modoImagen, mostrarPieFoto, pieFoto } = useStore();
 
   // ═══════════════════════════════════════════════════════════════════════
   // EFECTO: SINCRONIZAR ESTADO DEL PROYECTOR (Electron IPC)
@@ -575,6 +575,7 @@ function Operador() {
         fuente: state.fuente,
         negrita: state.negrita,
         autoSize: state.autoSize,
+        tamanoLetra: state.tamanoLetra,
         mayusculas: state.mayusculas,
         colorTexto: state.colorTexto,
         colorSombra: state.colorSombra,
@@ -615,6 +616,7 @@ function Operador() {
   const [updateDisponible, setUpdateDisponible] = useState(null);
   const [updateProgreso, setUpdateProgreso] = useState(null);
   const [versionApp, setVersionApp] = useState('');
+  const [proyectorAbierto, setProyectorAbierto] = useState(false);
   const [showAlertaPopover, setShowAlertaPopover] = useState(false);
   const [alertaTextoInput, setAlertaTextoInput] = useState('');
   const alertaPopoverRef = useRef(null);
@@ -655,6 +657,19 @@ function Operador() {
     if (typeof api.onUpdaterDownloaded === 'function') offs.push(api.onUpdaterDownloaded(() => { setUpdateListo(true); setUpdateProgreso(null); setUpdateDisponible(null); }));
     if (typeof api.getVersion === 'function') api.getVersion().then((v) => setVersionApp(v || '')).catch(() => {});
     return () => offs.forEach((off) => { if (off) off(); });
+  }, []);
+  // Sincroniza el estado del botón "Proyector" con la ventana secundaria
+  useEffect(() => {
+    const api = window.electronAPI;
+    if (!api) return;
+    if (typeof api.getProjectorStatus === 'function') {
+      api.getProjectorStatus().then((s) => setProyectorAbierto(!!(s && s.open))).catch(() => {});
+    }
+    let off = null;
+    if (typeof api.onProjectorState === 'function') {
+      off = api.onProjectorState((s) => setProyectorAbierto(!!(s && s.open)));
+    }
+    return () => { if (off) off(); };
   }, []);
   const [mensajesListWidth, onMensajesListResize] = useDragResize(400, 320);
   const [mensajesPanelWidth, onMensajesPanelResize] = useDragResize(380, 300);
@@ -1085,7 +1100,7 @@ function Operador() {
   // LÓGICA DERIVADA: Biblia
   // ═══════════════════════════════════════════════════════════════════════
   const carpetas = useMemo(() => {
-    const cats = new Set(['🎨 Fondos Sólidos']);
+    const cats = new Set(['🎨 Fondos Sólidos', 'Papelería']);
     for (const f of (folders || [])) cats.add(f);
     for (const img of (imagesList || [])) if (img.category) cats.add(img.category);
     return ['Todas', ...Array.from(cats).sort()];
@@ -1493,7 +1508,7 @@ function Operador() {
   };
 
   return (
-    <div className="w-screen h-screen overflow-hidden flex bg-[#0d0e12] text-zinc-100 font-sans select-none relative">
+    <div className="w-screen h-screen overflow-hidden flex bg-[#0d0e12] text-zinc-100 font-sans select-none relative border border-slate-700/80">
       
       {/* ============ SIDEBAR DE NAVEGACIÓN ============ */}
       <nav className="w-20 bg-[#15171e] border-r border-zinc-800/80 flex flex-col items-center py-6 gap-6">
@@ -1595,13 +1610,17 @@ function Operador() {
             )}
             <button
               onClick={async () => {
-                const res = await window.electronAPI?.openProjector?.();
-                if (res && res.error) mostrarAviso(res.error);
+                if (proyectorAbierto) {
+                  await window.electronAPI?.closeProjector?.();
+                } else {
+                  const res = await window.electronAPI?.openProjector?.();
+                  if (res && res.error) mostrarAviso(res.error);
+                }
               }}
-              title="Abrir / Reubicar Proyector (monitor externo)"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition bg-zinc-800/60 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-700"
+              title={proyectorAbierto ? 'Apagar la segunda pantalla' : 'Encender el proyector en el monitor externo'}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition ${proyectorAbierto ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300' : 'bg-zinc-800/60 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-700'}`}
             >
-              <Monitor size={14} /> Proyector
+              <Monitor size={14} /> {proyectorAbierto ? 'Proyector ON' : 'Proyector'}
             </button>
             <button
               onClick={() => setShowSettings(!showSettings)}
@@ -2174,6 +2193,10 @@ function Operador() {
             <input type="checkbox" checked={autoSize} onChange={(e) => setEstado({ autoSize: e.target.checked })} className="accent-blue-500" />
             Tamaño Automático
           </label>
+          <label className="flex flex-col gap-1 text-xs text-zinc-400 uppercase tracking-wider">
+            Tamaño de Letra ({tamanoLetra || 80}px)
+            <input type="range" min={24} max={120} step={2} value={tamanoLetra || 80} disabled={autoSize} onChange={(e) => setEstado({ tamanoLetra: Number(e.target.value) })} className={`w-40 accent-blue-500 ${autoSize ? 'opacity-40 cursor-not-allowed' : ''}`} />
+          </label>
           <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
             <input type="checkbox" checked={mayusculas} onChange={(e) => setEstado({ mayusculas: e.target.checked })} className="accent-blue-500" />
             Siempre Mayúsculas
@@ -2420,9 +2443,9 @@ function PanelServicio({ cancionSeleccionada = null, onActivarItem = null }) {
         <div className="aspect-video w-full bg-black border border-zinc-800 rounded-lg shadow-inner overflow-hidden relative flex flex-col justify-center items-center p-3 text-center">
           <div className="absolute inset-0 flex flex-col justify-center items-center p-3 text-center preview-fondo" style={{ background: fondo, backgroundSize: modoImagen === 'cover' ? 'cover' : modoImagen === 'fill' ? '100% 100%' : 'contain' }}>
             {!isBlackout && showText && (
-              <div className="animate-in fade-in zoom-in duration-300 w-full break-normal">
-                {titulo && <div className="text-[10px] opacity-60 mb-1 uppercase tracking-widest text-white break-normal">{titulo}</div>}
-                <div className="text-sm md:text-base leading-snug font-bold text-white drop-shadow break-normal">{texto}</div>
+              <div className="animate-in fade-in zoom-in duration-300 w-full break-words">
+                {titulo && <div className="text-[10px] opacity-60 mb-1 uppercase tracking-widest text-white break-words">{titulo}</div>}
+                <div className="text-sm md:text-base leading-snug font-bold text-white drop-shadow break-words">{texto}</div>
               </div>
             )}
           </div>
@@ -2492,10 +2515,11 @@ function PanelServicio({ cancionSeleccionada = null, onActivarItem = null }) {
 }
 
 function Proyector() {
-  const { texto, titulo, fondo, isBlackout, showText, fuente, negrita, autoSize, mayusculas, colorTexto, colorSombra, paddingSuperior, paddingLateral, strokeWidth, strokeColor, alineacionVertical, alertaEmergencia, iluminacion, modoImagen, mostrarPieFoto, pieFoto, velocidadCintillo } = useStore();
+  const { texto, titulo, fondo, isBlackout, showText, fuente, negrita, autoSize, tamanoLetra, mayusculas, colorTexto, colorSombra, paddingSuperior, paddingLateral, strokeWidth, strokeColor, alineacionVertical, alertaEmergencia, iluminacion, modoImagen, mostrarPieFoto, pieFoto, velocidadCintillo } = useStore();
   const containerRef = useRef(null);
   const blockRef = useRef(null);
   const textRef = useRef(null);
+  const wordMeasureRef = useRef(null);
   const [fontSize, setFontSize] = useState(64);
 
   // Escucha las actualizaciones enviadas por el operador vía Electron IPC
@@ -2514,6 +2538,7 @@ function Proyector() {
           fuente: data.fuente,
           negrita: data.negrita,
           autoSize: data.autoSize,
+          tamanoLetra: data.tamanoLetra,
           mayusculas: data.mayusculas,
           colorTexto: data.colorTexto,
           colorSombra: data.colorSombra,
@@ -2545,9 +2570,21 @@ function Proyector() {
     const fit = () => {
       const maxW = container.clientWidth;
       const maxH = container.clientHeight;
+      const palabras = String(texto || '').split(/\s+/).filter(Boolean);
+      let palabraMasLarga = '';
+      for (const p of palabras) if (p.length > palabraMasLarga.length) palabraMasLarga = p;
+      const padX = (paddingLateral / 100) * maxW;
+      const contentW = Math.max(200, maxW - 2 * padX);
+
       const mide = (size) => {
         el.style.fontSize = size + 'px';
-        return block.scrollHeight <= maxH + 1 && block.scrollWidth <= maxW - 16;
+        // Verifica que la palabra más larga quepa entera (sin partirse)
+        if (wordMeasureRef.current && palabraMasLarga) {
+          wordMeasureRef.current.style.fontSize = size + 'px';
+          wordMeasureRef.current.textContent = palabraMasLarga;
+          if (wordMeasureRef.current.offsetWidth > contentW + 1) return false;
+        }
+        return block.scrollHeight <= maxH + 1 && block.scrollWidth <= maxW + 1;
       };
       // búsqueda binaria del mayor tamaño que cabe
       let lo = 16;
@@ -2569,9 +2606,9 @@ function Proyector() {
       ro.disconnect();
       window.removeEventListener('resize', fit);
     };
-  }, [texto, titulo, showText, autoSize, paddingSuperior, paddingLateral]);
+  }, [texto, titulo, showText, autoSize, paddingSuperior, paddingLateral, fuente, negrita]);
 
-  const fontSizePx = autoSize ? fontSize : 80;
+  const fontSizePx = autoSize ? fontSize : (tamanoLetra || 80);
   const alignItems = alineacionVertical === 'top' ? 'flex-start' : alineacionVertical === 'bottom' ? 'flex-end' : 'center';
   const backgroundSize = modoImagen === 'cover' ? 'cover' : modoImagen === 'fill' ? '100% 100%' : 'contain';
   return (
@@ -2581,6 +2618,7 @@ function Proyector() {
       ) : (
         <div
           ref={containerRef}
+          onDoubleClick={() => window.electronAPI?.toggleProjectorFullscreen?.()}
           className="relative h-screen w-screen overflow-hidden flex justify-center transition-all duration-700 proyector-fondo"
           style={{ background: fondo, backgroundSize, color: colorTexto, alignItems }}
         >
@@ -2591,8 +2629,13 @@ function Proyector() {
             className="relative z-10 w-full text-center break-normal transition-opacity duration-300 ease-in-out"
             style={{ opacity: showText ? 1 : 0, padding: `${paddingSuperior}vh ${paddingLateral}vw`, fontFamily: fuente, color: colorTexto }}
           >
+            <span
+              ref={wordMeasureRef}
+              aria-hidden="true"
+              style={{ position: 'absolute', visibility: 'hidden', whiteSpace: 'nowrap', fontFamily: fuente, fontWeight: negrita ? 900 : 700, letterSpacing: '-0.025em' }}
+            />
             {titulo && (
-              <h2 className={`text-[3.5vh] font-medium opacity-70 mb-[2vh] tracking-[0.2em] break-normal ${mayusculas ? 'uppercase' : ''}`}>
+              <h2 className={`text-[3.5vh] font-medium opacity-70 mb-[2vh] tracking-[0.2em] break-words ${mayusculas ? 'uppercase' : ''}`}>
                 {titulo}
               </h2>
             )}
@@ -2605,7 +2648,7 @@ function Proyector() {
                 textShadow: `0 4px 16px ${colorSombra}, 0 0 40px ${colorSombra}`,
                 WebkitTextStroke: strokeWidth > 0 ? `${strokeWidth}px ${strokeColor}` : undefined,
               }}
-              className={`tracking-tight whitespace-pre-wrap break-normal ${mayusculas ? 'uppercase' : ''}`}
+              className={`tracking-tight whitespace-normal break-words ${mayusculas ? 'uppercase' : ''}`}
             >
               {texto}
             </h1>

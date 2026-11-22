@@ -32,6 +32,7 @@ export const useStore = create((set) => ({
   fuente: 'Montserrat, sans-serif',
   negrita: false,
   autoSize: true,
+  tamanoLetra: 80,   // tamaño manual de fuente (px) cuando autoSize está desactivado
   mayusculas: true,
   colorTexto: '#ffffff',
   colorSombra: '#000000',

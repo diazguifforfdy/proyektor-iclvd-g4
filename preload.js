@@ -40,6 +40,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // ---------- Abrir / reubicar la ventana del proyector (hot-plug HDMI) ----------
   openProjector: () => ipcRenderer.invoke('projector-open'),
+  closeProjector: () => ipcRenderer.invoke('projector:close'),
+  getProjectorStatus: () => ipcRenderer.invoke('projector:status'),
+  toggleProjectorFullscreen: () => ipcRenderer.invoke('projector:toggle-fullscreen'),
+  onProjectorState: (callback) => onUpdater('projector:state', callback),
 
   // ---------- Portabilidad: exportar/importar Lista de Culto y abrir carpeta de datos ----------
   saveSetlist: (data) => ipcRenderer.invoke('setlist/save', data),
