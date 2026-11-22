@@ -59,6 +59,7 @@ function createWindows() {
     title: "Panel del Operador - ICLVD",
     show: false,
     backgroundColor: "#0f172a",
+    autoHideMenuBar: true, // oculta la barra de menú nativa (File/Edit/View) en producción
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -281,6 +282,9 @@ function createWindows() {
 
   // Si cierras la ventana del operador, se cierra toda la aplicación
   mainWindow.on('closed', () => {
+    if (projectorWindow && !projectorWindow.isDestroyed()) {
+      projectorWindow.close();
+    }
     app.quit();
   });
 
@@ -756,6 +760,47 @@ ipcMain.handle('update-install', () => {
   try {
     autoUpdater.quitAndInstall();
     return { ok: true };
+  } catch (err) {
+    return { error: err.message || String(err) };
+  }
+});
+
+// --- Portabilidad: exportar/importar la Lista de Culto (setlist) y abrir carpeta de datos ---
+ipcMain.handle('setlist/save', async (event, data) => {
+  try {
+    const res = await dialog.showSaveDialog(mainWindow, {
+      title: 'Guardar Lista de Culto',
+      defaultPath: 'lista-de-culto.json',
+      filters: [{ name: 'JSON', extensions: ['json'] }]
+    });
+    if (res.canceled || !res.filePath) return { canceled: true };
+    fs.writeFileSync(res.filePath, JSON.stringify(Array.isArray(data) ? data : [], null, 2), 'utf8');
+    return { canceled: false, filePath: res.filePath };
+  } catch (err) {
+    return { error: err.message || String(err) };
+  }
+});
+
+ipcMain.handle('setlist/load', async () => {
+  try {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Cargar Lista de Culto',
+      properties: ['openFile'],
+      filters: [{ name: 'JSON', extensions: ['json'] }]
+    });
+    if (res.canceled || !res.filePaths.length) return { canceled: true };
+    const parsed = JSON.parse(fs.readFileSync(res.filePaths[0], 'utf8'));
+    const items = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.listaCulto) ? parsed.listaCulto : []);
+    return { canceled: false, data: items };
+  } catch (err) {
+    return { error: err.message || String(err) };
+  }
+});
+
+ipcMain.handle('open-data-folder', async () => {
+  try {
+    const result = await shell.openPath(userDataRoot);
+    return { ok: !result, error: result || '' };
   } catch (err) {
     return { error: err.message || String(err) };
   }

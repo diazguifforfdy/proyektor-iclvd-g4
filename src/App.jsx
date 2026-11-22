@@ -64,7 +64,7 @@ import {
   Search, Music, Image, MonitorOff, Type, Settings, Play, 
   Layers, Eye, EyeOff, Moon, Zap, Volume2, Palette, BookOpen, Heart, 
   RotateCcw, Pencil, Trash2, Plus, X, ChevronRight, ListMusic, FileText, Sliders,
-  ListPlus, ChevronUp, ChevronDown, Megaphone, ExternalLink, QrCode, Monitor
+  ListPlus, ChevronUp, ChevronDown, Megaphone, ExternalLink, QrCode, Monitor, FolderOpen
 } from 'lucide-react';
 import { buildSongsIndex } from './search';
 import { buildBibleIndex, suggestBible } from './searchBible';
@@ -747,6 +747,12 @@ function Operador() {
   // Construye la URL del protocolo seguro para una imagen
   const imageUrl = (img) => (img ? `iclvd-img://local/${encodeURIComponent(img.filename)}` : '');
 
+  // Nombre limpio del archivo (sin el prefijo numérico de timestamp, ej. '1792949056_')
+  const cleanImageName = (filename) => {
+    const name = String(filename || '');
+    return name.replace(/^\d+[-_]\s*/, '') || name;
+  };
+
   // Usa la imagen como fondo de la letra (con velo oscuro para legibilidad)
   const useImageAsBackground = (img) => {
     const url = imageUrl(img);
@@ -755,11 +761,11 @@ function Operador() {
     useStore.setState({ pieFoto: img.filename || '' });
   };
 
-  // Proyecta solo la imagen, ocultando temporalmente el texto
+  // Proyecta solo la imagen: limpia el texto activo y restaura el brillo al 100%
   const projectImageOnly = (img) => {
     const url = imageUrl(img);
     if (!url) return;
-    useStore.setState({ fondo: `url('${url}')`, showText: false, isBlackout: false, pieFoto: img.filename || '' });
+    useStore.setState({ fondo: `url('${url}')`, texto: '', titulo: '', showText: false, isBlackout: false, iluminacion: 100, pieFoto: img.filename || '' });
   };
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -1984,9 +1990,12 @@ function Operador() {
                                 <Trash2 size={14} />
                               </button>
                               <div className="p-2">
-                                <div className="text-xs font-semibold text-zinc-200 truncate" title={img.filename}>{img.filename}</div>
+                                <div className="text-xs font-semibold text-zinc-200 truncate" title={img.filename}>{cleanImageName(img.filename)}</div>
                                 <div className="text-[10px] text-zinc-400 truncate mt-0.5">{img.category || 'Papelería'}</div>
-                                <button onClick={() => useImageAsBackground(img)} className="w-full inline-flex items-center justify-center gap-1 px-2 py-1.5 mt-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold transition"><Image size={12} /> Usar de Fondo</button>
+                                <div className="flex gap-1.5 mt-2">
+                                  <button onClick={() => useImageAsBackground(img)} title="Usar como fondo de la letra" className="flex-1 inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold transition whitespace-nowrap"><Image size={12} /> Usar de Fondo</button>
+                                  <button onClick={() => projectImageOnly(img)} title="Proyectar solo la imagen (sin texto)" className="flex-1 inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-white text-[11px] font-bold transition whitespace-nowrap"><Monitor size={12} /> Solo Imagen</button>
+                                </div>
                               </div>
                             </div>
                           ))}
@@ -2192,6 +2201,22 @@ function Operador() {
               </button>
             )}
 
+            <div className="bg-zinc-800/40 border border-zinc-800 rounded-xl p-5 space-y-3">
+              <div className="flex items-center gap-2">
+                <FolderOpen size={16} className="text-blue-400" />
+                <h4 className="text-sm font-bold text-zinc-100">Respaldos</h4>
+              </div>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                Abre la carpeta donde se guardan canciones e imágenes para hacer respaldos manuales.
+              </p>
+              <button
+                onClick={() => window.electronAPI?.openDataFolder?.()}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-white text-xs font-semibold transition"
+              >
+                <FolderOpen size={14} /> Abrir carpeta de datos
+              </button>
+            </div>
+
             <div className="bg-zinc-800/40 border border-zinc-800 rounded-xl p-5 space-y-4">
               <div className="flex items-center gap-2">
                 <Heart size={16} className="text-rose-400" />
@@ -2285,7 +2310,24 @@ function Operador() {
 }
 
 function PanelServicio({ cancionSeleccionada = null, onActivarItem = null }) {
-  const { texto, titulo, fondo, isBlackout, showText, toggleText, listaCulto, quitarDeListaCulto, moverItemListaCulto, vaciarListaCulto, modoImagen, iluminacion, alertaEmergencia, velocidadCintillo } = useStore();
+  const { texto, titulo, fondo, isBlackout, showText, toggleText, listaCulto, quitarDeListaCulto, moverItemListaCulto, vaciarListaCulto, reemplazarListaCulto, modoImagen, iluminacion, alertaEmergencia, velocidadCintillo } = useStore();
+
+  // Guarda la lista de culto como respaldo (archivo JSON)
+  const guardarLista = async () => {
+    if (!window.electronAPI?.saveSetlist) return;
+    const res = await window.electronAPI.saveSetlist(listaCulto);
+    if (res && res.error) window.alert('No se pudo guardar la lista: ' + res.error);
+  };
+
+  // Carga una lista de culto desde un respaldo (archivo JSON)
+  const cargarLista = async () => {
+    if (!window.electronAPI?.loadSetlist) return;
+    const res = await window.electronAPI.loadSetlist();
+    if (!res) return;
+    if (res.error) { window.alert('No se pudo cargar la lista: ' + res.error); return; }
+    if (res.canceled) return;
+    reemplazarListaCulto(res.data || []);
+  };
 
   return (
     <>
@@ -2322,6 +2364,12 @@ function PanelServicio({ cancionSeleccionada = null, onActivarItem = null }) {
           <h3 className="text-xs font-bold text-zinc-200 uppercase flex items-center gap-2"><ListMusic size={14}/> Lista de Culto</h3>
           <div className="flex items-center gap-2">
             <span className="text-[10px] text-zinc-500 font-mono">{listaCulto.length} ITEMS</span>
+            <button onClick={guardarLista} className="text-[10px] uppercase tracking-wider text-zinc-400 hover:text-white font-bold px-2 py-0.5 rounded border border-zinc-700 hover:bg-zinc-700/40 transition" title="Guardar Lista (respaldo)">
+              Guardar
+            </button>
+            <button onClick={cargarLista} className="text-[10px] uppercase tracking-wider text-zinc-400 hover:text-white font-bold px-2 py-0.5 rounded border border-zinc-700 hover:bg-zinc-700/40 transition" title="Cargar Lista (respaldo)">
+              Cargar
+            </button>
             {listaCulto.length > 0 && (
               <button onClick={vaciarListaCulto} className="text-[10px] uppercase tracking-wider text-red-400 hover:text-red-300 font-bold px-2 py-0.5 rounded border border-red-500/30 hover:bg-red-500/10 transition" title="Vaciar toda la lista">
                 Vaciar

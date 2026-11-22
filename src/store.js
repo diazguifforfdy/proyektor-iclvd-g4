@@ -87,6 +87,16 @@ export const useStore = create((set) => ({
     set({ listaCulto: [] });
   },
 
+  // Reemplaza toda la lista (usado al importar un respaldo desde archivo)
+  reemplazarListaCulto: (items) => {
+    const lista = (Array.isArray(items) ? items : []).map((it, i) => ({
+      ...it,
+      id: it && it.id ? it.id : `${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${i}`
+    }));
+    guardarSetlist(lista);
+    set({ listaCulto: lista });
+  },
+
   // Alerta de emergencia (ticker en vivo sobre el proyector)
   alertaEmergencia: { visible: false, texto: '' },
   setAlertaEmergencia: (alerta) => set((state) => ({

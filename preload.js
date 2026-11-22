@@ -34,6 +34,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // ---------- Abrir / reubicar la ventana del proyector (hot-plug HDMI) ----------
   openProjector: () => ipcRenderer.invoke('projector-open'),
 
+  // ---------- Portabilidad: exportar/importar Lista de Culto y abrir carpeta de datos ----------
+  saveSetlist: (data) => ipcRenderer.invoke('setlist/save', data),
+  loadSetlist: () => ipcRenderer.invoke('setlist/load'),
+  openDataFolder: () => ipcRenderer.invoke('open-data-folder'),
+
   // ---------- Auto-updater (electron-updater) ----------
   onUpdateAvailable: (callback) => {
     const listener = (_event, info) => callback(info);
