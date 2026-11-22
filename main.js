@@ -3,6 +3,11 @@ const path = require('path');
 const fs = require('fs');
 const { autoUpdater } = require('electron-updater');
 
+// Conserva la carpeta de datos del usuario (canciones, imágenes, configuración)
+// aunque la app se renombró de "Proyektor ICLVD" a "Vision ICLVD".
+// Se fuerza la ruta original para no perder los datos ya guardados.
+app.setPath('userData', path.join(app.getPath('appData'), 'proyector-web-iclvd'));
+
 let mainWindow;
 let projectorWindow;
 let lastProjectorState = null;
@@ -56,7 +61,7 @@ function createWindows() {
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
-    title: "Panel del Operador - ICLVD",
+    title: "Vision ICLVD - Panel del Operador",
     show: false,
     backgroundColor: "#0f172a",
     autoHideMenuBar: true, // oculta la barra de menú nativa (File/Edit/View) en producción
@@ -184,7 +189,7 @@ function createWindows() {
     projectorWindow = new BrowserWindow({
       width: 800,
       height: 600,
-      title: "Proyector - ICLVD",
+      title: "Vision ICLVD - Proyector",
       autoHideMenuBar: true, // Oculta el menú para que se vea limpio
       backgroundColor: "#000000", // negro absoluto: evita destello blanco
       icon: path.join(__dirname, "build", "icon.png"),
@@ -684,7 +689,7 @@ async function abrirProyector() {
     projectorWindow = new BrowserWindow({
       width: external.bounds.width,
       height: external.bounds.height,
-      title: 'Proyector - ICLVD',
+      title: 'Vision ICLVD - Proyector',
       autoHideMenuBar: true,
       backgroundColor: '#000000',
       icon: path.join(__dirname, "build", "icon.png"),

@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 
-// Persistencia de la Lista de Culto en localStorage (manejo seguro de JSON)
+// Persistencia de la Lista de Culto en localStorage (manejo seguro de JSON).
+// La clave se mantiene como 'proyektor_setlist' por compatibilidad con datos
+// guardados por versiones anteriores de la aplicación.
 const SETLIST_KEY = 'proyektor_setlist';
 const cargarSetlist = () => {
   if (typeof window === 'undefined') return [];

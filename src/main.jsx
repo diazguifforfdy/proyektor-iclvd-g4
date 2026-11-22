@@ -15,7 +15,7 @@ class ErrorBoundary extends React.Component {
     return { error };
   }
   componentDidCatch(error, info) {
-    console.error('[Proyektor] Error de renderizado capturado:', error, info);
+    console.error('[Vision ICLVD] Error de renderizado capturado:', error, info);
   }
   render() {
     if (this.state.error) {
@@ -33,8 +33,8 @@ class ErrorBoundary extends React.Component {
 }
 
 // Logs globales: cualquier excepción no capturada se imprime en la consola.
-window.addEventListener('error', (e) => console.error('[Proyektor] Error global:', e.error || e.message));
-window.addEventListener('unhandledrejection', (e) => console.error('[Proyektor] Promesa no controlada:', e.reason));
+window.addEventListener('error', (e) => console.error('[Vision ICLVD] Error global:', e.error || e.message));
+window.addEventListener('unhandledrejection', (e) => console.error('[Vision ICLVD] Promesa no controlada:', e.reason));
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

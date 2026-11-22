@@ -1,7 +1,7 @@
 {
-  "name": "proyector-web-iclvd",
+  "name": "vision-iclvd",
   "version": "1.0.0",
-  "description": "",
+  "description": "Vision ICLVD - Software de proyección audiovisual en vivo para cultos y eventos",
   "main": "main.js",
   "scripts": {
     "dev": "node ./scripts/start-dev.js",
@@ -20,8 +20,8 @@
   "license": "ISC",
   "type": "commonjs",
   "build": {
-    "appId": "com.iclvd.proyektor",
-    "productName": "Proyektor ICLVD",
+    "appId": "com.iclvd.vision",
+    "productName": "Vision ICLVD",
     "directories": {
       "output": "release"
     },

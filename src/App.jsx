@@ -2186,7 +2186,7 @@ function Operador() {
               <div className="flex items-center gap-3">
                 <div className="w-11 h-11 bg-blue-600 rounded-xl flex items-center justify-center shrink-0"><Layers size={22} className="text-white" /></div>
                 <div className="min-w-0">
-                  <h3 className="text-base font-bold text-zinc-100">Proyektor ICLVD</h3>
+                  <h3 className="text-base font-bold text-zinc-100">Vision ICLVD</h3>
                   <p className="text-xs text-zinc-400">v1.0.0 · Software desarrollado para la proyección comunitaria y eclesiástica</p>
                 </div>
               </div>
