@@ -4,6 +4,13 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
+// Helper para suscribirse a un canal del updater (retorna función de limpieza)
+function onUpdater(channel, callback) {
+  const listener = (_event, data) => callback(data);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
+
 contextBridge.exposeInMainWorld('electronAPI', {
   // ---------- Proyector: sincronización en tiempo real ----------
   // El operador envía el estado del proyector al proceso principal.
@@ -38,19 +45,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveSetlist: (data) => ipcRenderer.invoke('setlist/save', data),
   loadSetlist: () => ipcRenderer.invoke('setlist/load'),
   openDataFolder: () => ipcRenderer.invoke('open-data-folder'),
+  exportBackup: () => ipcRenderer.invoke('backup/export'),
+  importBackup: () => ipcRenderer.invoke('backup/import'),
 
-  // ---------- Auto-updater (electron-updater) ----------
-  onUpdateAvailable: (callback) => {
-    const listener = (_event, info) => callback(info);
-    ipcRenderer.on('update-available', listener);
-    return () => ipcRenderer.removeListener('update-available', listener);
-  },
-  onUpdateDownloaded: (callback) => {
-    const listener = (_event, info) => callback(info);
-    ipcRenderer.on('update-downloaded', listener);
-    return () => ipcRenderer.removeListener('update-downloaded', listener);
-  },
-  installUpdateNow: () => ipcRenderer.invoke('update-install'),
+  // ---------- Actualizaciones automáticas (electron-updater, 1 clic) ----------
+  checkForUpdates: () => ipcRenderer.invoke('updater:check'),
+  downloadUpdate: () => ipcRenderer.invoke('updater:download'),
+  installUpdate: () => ipcRenderer.invoke('updater:install'),
+  getVersion: () => ipcRenderer.invoke('app:version'),
+  onUpdaterAvailable: (callback) => onUpdater('updater:available', callback),
+  onUpdaterProgress: (callback) => onUpdater('updater:progress', callback),
+  onUpdaterDownloaded: (callback) => onUpdater('updater:downloaded', callback),
+  onUpdaterNotAvailable: (callback) => onUpdater('updater:not-available', callback),
+  onUpdaterError: (callback) => onUpdater('updater:error', callback),
 
   // ---------- Mensajes (base de datos SQLite + FTS5) ----------
   mensajes: {

@@ -538,6 +538,21 @@ function useDragResize(initialWidth, minWidth) {
   return [width, onMouseDown];
 }
 
+// Reloj de cabina aislado (memoizado): evita re-renderizar toda la vista cada segundo.
+const Reloj = React.memo(function Reloj() {
+  const formatear = () => {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  };
+  const [reloj, setReloj] = useState(formatear);
+  useEffect(() => {
+    const id = setInterval(() => setReloj(formatear()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return <div className="font-mono text-xs text-zinc-400 tabular-nums select-none">{reloj}</div>;
+});
+
 function Operador() {
   const { texto, titulo, fondo, enviarTexto, setFondo, toggleBlackout, toggleText, isBlackout, showText, setEstado, fuente, negrita, autoSize, mayusculas, colorTexto, colorSombra, paddingSuperior, paddingLateral, strokeWidth, strokeColor, alineacionVertical, listaCulto, agregarAListaCulto, quitarDeListaCulto, moverItemListaCulto, vaciarListaCulto, alertaEmergencia, setAlertaEmergencia, iluminacion, modoImagen, mostrarPieFoto, pieFoto } = useStore();
 
@@ -597,9 +612,21 @@ function Operador() {
   const [showHimnarioModal, setShowHimnarioModal] = useState(false);
   const [nuevoHimnarioNombre, setNuevoHimnarioNombre] = useState('');
   const [updateListo, setUpdateListo] = useState(false);
+  const [updateDisponible, setUpdateDisponible] = useState(null);
+  const [updateProgreso, setUpdateProgreso] = useState(null);
+  const [versionApp, setVersionApp] = useState('');
   const [showAlertaPopover, setShowAlertaPopover] = useState(false);
   const [alertaTextoInput, setAlertaTextoInput] = useState('');
   const alertaPopoverRef = useRef(null);
+
+  // Aviso visual no bloqueante (toast) en cabina
+  const [aviso, setAviso] = useState(null);
+  const avisoTimer = useRef(null);
+  const mostrarAviso = (msg) => {
+    setAviso(msg);
+    if (avisoTimer.current) clearTimeout(avisoTimer.current);
+    avisoTimer.current = setTimeout(() => setAviso(null), 4500);
+  };
 
   // Cierra el popover de alerta al hacer clic fuera o presionar Escape
   useEffect(() => {
@@ -622,24 +649,13 @@ function Operador() {
   useEffect(() => {
     const api = window.electronAPI;
     if (!api) return;
-    const offAvail = typeof api.onUpdateAvailable === 'function'
-      ? api.onUpdateAvailable((info) => console.log('[updater] actualización disponible:', info))
-      : null;
-    const offDown = typeof api.onUpdateDownloaded === 'function'
-      ? api.onUpdateDownloaded((info) => { console.log('[updater] descargada:', info); setUpdateListo(true); })
-      : null;
-    return () => { if (offAvail) offAvail(); if (offDown) offDown(); };
-  }, []);
-  // Reloj de cabina en tiempo real (formato estricto HH:MM:SS, 24h)
-  const formatearReloj = () => {
-    const d = new Date();
-    const p = (n) => String(n).padStart(2, '0');
-    return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-  };
-  const [reloj, setReloj] = useState(formatearReloj);
-  useEffect(() => {
-    const id = setInterval(() => setReloj(formatearReloj()), 1000);
-    return () => clearInterval(id);
+    const offs = [];
+    if (typeof api.onUpdaterAvailable === 'function') offs.push(api.onUpdaterAvailable((info) => setUpdateDisponible(info)));
+    if (typeof api.onUpdaterProgress === 'function') offs.push(api.onUpdaterProgress((p) => setUpdateProgreso(p)));
+    if (typeof api.onUpdaterDownloaded === 'function') offs.push(api.onUpdaterDownloaded(() => { setUpdateListo(true); setUpdateProgreso(null); setUpdateDisponible(null); }));
+    if (typeof api.onUpdaterError === 'function') offs.push(api.onUpdaterError((d) => { setUpdateProgreso(null); if (d && d.message) mostrarAviso('Error al actualizar: ' + d.message); }));
+    if (typeof api.getVersion === 'function') api.getVersion().then((v) => setVersionApp(v || '')).catch(() => {});
+    return () => offs.forEach((off) => { if (off) off(); });
   }, []);
   const [mensajesListWidth, onMensajesListResize] = useDragResize(400, 320);
   const [mensajesPanelWidth, onMensajesPanelResize] = useDragResize(380, 300);
@@ -1482,8 +1498,8 @@ function Operador() {
       
       {/* ============ SIDEBAR DE NAVEGACIÓN ============ */}
       <nav className="w-20 bg-[#15171e] border-r border-zinc-800/80 flex flex-col items-center py-6 gap-6">
-        <div className="w-12 h-12 bg-blue-600 rounded-2xl flex items-center justify-center shadow-lg shadow-blue-500/20 mb-4">
-          <Layers className="text-white" size={24} />
+        <div className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-lg shadow-blue-500/20 mb-4 overflow-hidden">
+          <img src="./icon.png" alt="Vision ICLVD" className="w-full h-full object-contain" />
         </div>
         
         <button onClick={() => setActiveTab('canciones')} 
@@ -1579,7 +1595,10 @@ function Operador() {
               </button>
             )}
             <button
-              onClick={() => window.electronAPI?.openProjector?.()}
+              onClick={async () => {
+                const res = await window.electronAPI?.openProjector?.();
+                if (res && res.error) mostrarAviso(res.error);
+              }}
               title="Abrir / Reubicar Proyector (monitor externo)"
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition bg-zinc-800/60 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-700"
             >
@@ -1592,7 +1611,7 @@ function Operador() {
             >
               <Sliders size={14} /> Estilos
             </button>
-            <div className="font-mono text-xs text-zinc-400 tabular-nums select-none">{reloj}</div>
+            <Reloj />
             <button
               onClick={toggleText}
               title={showText ? 'Ocultar texto' : 'Mostrar texto'}
@@ -1612,6 +1631,29 @@ function Operador() {
             </div>
           </div>
         </header>
+
+        {(updateDisponible || updateListo || updateProgreso !== null) && (
+          <div className="bg-blue-600/15 border-b border-blue-500/30 px-6 py-2 flex items-center gap-3 text-xs">
+            {updateListo ? (
+              <>
+                <span className="text-emerald-300 font-semibold">Actualización descargada. Lista para instalar.</span>
+                <button onClick={() => window.electronAPI?.installUpdate?.()} className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition">Reiniciar e instalar</button>
+              </>
+            ) : updateProgreso !== null ? (
+              <>
+                <span className="text-blue-200 font-semibold">Descargando actualización… {Math.round(updateProgreso.percent || 0)}%</span>
+                <div className="flex-1 max-w-xs h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                  <div className="h-full bg-blue-500 transition-all" style={{ width: `${updateProgreso.percent || 0}%` }} />
+                </div>
+              </>
+            ) : (
+              <>
+                <span className="text-blue-200 font-semibold">Nueva versión disponible {updateDisponible?.version ? `(v${updateDisponible.version})` : ''}</span>
+                <button onClick={() => window.electronAPI?.downloadUpdate?.()} className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold transition">Actualizar ahora</button>
+              </>
+            )}
+          </div>
+        )}
 
         <main className="flex-1 flex overflow-hidden">
           
@@ -2184,7 +2226,7 @@ function Operador() {
           <div className="p-5 max-h-[70vh] overflow-y-auto custom-scrollbar space-y-4">
             <div className="bg-zinc-800/40 border border-zinc-800 rounded-xl p-5">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 bg-blue-600 rounded-xl flex items-center justify-center shrink-0"><Layers size={22} className="text-white" /></div>
+                <div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 overflow-hidden"><img src="./icon.png" alt="Vision ICLVD" className="w-full h-full object-contain" /></div>
                 <div className="min-w-0">
                   <h3 className="text-base font-bold text-zinc-100">Vision ICLVD</h3>
                   <p className="text-xs text-zinc-400">v1.0.0 · Software desarrollado para la proyección comunitaria y eclesiástica</p>
@@ -2192,14 +2234,21 @@ function Operador() {
               </div>
             </div>
 
-            {updateListo && (
+            <div className="bg-zinc-800/40 border border-zinc-800 rounded-xl p-5 space-y-3">
+              <div className="flex items-center gap-2">
+                <RotateCcw size={16} className="text-emerald-400" />
+                <h4 className="text-sm font-bold text-zinc-100">Actualizaciones</h4>
+              </div>
+              <p className="text-xs text-zinc-400">
+                Versión instalada: <span className="font-mono text-zinc-200">{versionApp || '—'}</span>
+              </p>
               <button
-                onClick={() => window.electronAPI?.installUpdateNow?.()}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold transition"
+                onClick={() => window.electronAPI?.checkForUpdates?.()}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-white text-xs font-semibold transition"
               >
-                🔄 Nueva versión lista - Reiniciar para aplicar
+                <RotateCcw size={14} /> Buscar actualizaciones
               </button>
-            )}
+            </div>
 
             <div className="bg-zinc-800/40 border border-zinc-800 rounded-xl p-5 space-y-3">
               <div className="flex items-center gap-2">
@@ -2207,14 +2256,36 @@ function Operador() {
                 <h4 className="text-sm font-bold text-zinc-100">Respaldos</h4>
               </div>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                Abre la carpeta donde se guardan canciones e imágenes para hacer respaldos manuales.
+                Exporta o restaura canciones e imágenes, o abre la carpeta de datos para respaldos manuales.
               </p>
-              <button
-                onClick={() => window.electronAPI?.openDataFolder?.()}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-white text-xs font-semibold transition"
-              >
-                <FolderOpen size={14} /> Abrir carpeta de datos
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={async () => {
+                    const r = await window.electronAPI?.exportBackup?.();
+                    if (r && r.error) mostrarAviso('Error al exportar: ' + r.error);
+                    else if (r && r.filePath) mostrarAviso('Respaldo exportado correctamente.');
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-white text-xs font-semibold transition"
+                >
+                  <FolderOpen size={14} /> Exportar Respaldo (.zip)
+                </button>
+                <button
+                  onClick={async () => {
+                    const r = await window.electronAPI?.importBackup?.();
+                    if (r && r.error) mostrarAviso('Error al restaurar: ' + r.error);
+                    else if (r && !r.canceled) mostrarAviso('Respaldo restaurado correctamente.');
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-white text-xs font-semibold transition"
+                >
+                  <FolderOpen size={14} /> Restaurar Respaldo (.zip)
+                </button>
+                <button
+                  onClick={() => window.electronAPI?.openDataFolder?.()}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-white text-xs font-semibold transition"
+                >
+                  <FolderOpen size={14} /> Abrir carpeta de datos
+                </button>
+              </div>
             </div>
 
             <div className="bg-zinc-800/40 border border-zinc-800 rounded-xl p-5 space-y-4">
@@ -2303,6 +2374,12 @@ function Operador() {
               <button onClick={saveSong} disabled={!songTitle.trim() || !songLyrics.trim()} className="bg-blue-600 hover:bg-blue-500 text-white font-medium px-5 py-2 rounded-xl transition disabled:opacity-50">{editingSongIndex !== null ? 'Guardar cambios' : 'Guardar'}</button>
             </div>
           </div>
+        </div>
+      )}
+
+      {aviso && (
+        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-[70] px-4 py-2.5 rounded-xl bg-zinc-900/95 border border-amber-500/40 text-amber-200 text-sm shadow-2xl animate-in fade-in slide-in-from-bottom-2">
+          {aviso}
         </div>
       )}
     </div>

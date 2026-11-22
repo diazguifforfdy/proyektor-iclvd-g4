@@ -2,11 +2,21 @@ const { app, BrowserWindow, screen, ipcMain, dialog, protocol, utilityProcess, s
 const path = require('path');
 const fs = require('fs');
 const { autoUpdater } = require('electron-updater');
+const AdmZip = require('adm-zip');
 
 // Conserva la carpeta de datos del usuario (canciones, imágenes, configuración)
 // aunque la app se renombró de "Proyektor ICLVD" a "Vision ICLVD".
 // Se fuerza la ruta original para no perder los datos ya guardados.
 app.setPath('userData', path.join(app.getPath('appData'), 'proyector-web-iclvd'));
+
+// Manejo global de errores no capturados en el proceso principal:
+// se registran en consola para evitar cierres silenciosos.
+process.on('uncaughtException', (err) => {
+  console.error('[main] uncaughtException:', err && err.stack ? err.stack : err);
+});
+process.on('unhandledRejection', (reason) => {
+  console.error('[main] unhandledRejection:', reason);
+});
 
 let mainWindow;
 let projectorWindow;
@@ -20,7 +30,7 @@ protocol.registerSchemesAsPrivileged([
 
 // Sirve archivos de assets/images/ vía iclvd-img://local/<archivo>
 function registerImageProtocol() {
-  protocol.handle('iclvd-img', (request) => {
+  protocol.handle('iclvd-img', async (request) => {
     try {
       const url = new URL(request.url);
       const filename = decodeURIComponent(url.pathname).replace(/^\/+/, '');
@@ -30,7 +40,7 @@ function registerImageProtocol() {
       if (!full.startsWith(imagesDir)) {
         return new Response('Forbidden', { status: 403 });
       }
-      const data = fs.readFileSync(full);
+      const data = await fs.promises.readFile(full);
       const ext = path.extname(full).toLowerCase();
       const mime = {
         '.png': 'image/png',
@@ -144,6 +154,7 @@ function createWindows() {
     })();
   }
   mainWindow.webContents?.on('dom-ready', async () => {
+    if (app.isPackaged) return;
     try {
       const bodyText = await mainWindow.webContents.executeJavaScript('document.body.innerText.slice(0,400)');
       const childCount = await mainWindow.webContents.executeJavaScript('document.body.children.length');
@@ -171,6 +182,7 @@ function createWindows() {
   });
   // Forward renderer console logs to main process for easier debugging
   mainWindow.webContents?.on('console-message', (event, level, message, line, sourceId) => {
+    if (app.isPackaged) return;
     console.log(`[renderer console] [level ${level}] ${message} (${sourceId}:${line})`);
   });
   mainWindow.webContents?.on('did-fail-load', (e, errorCode, errorDescription, validatedURL) => {
@@ -255,6 +267,7 @@ function createWindows() {
     }
 
     projectorWindow.webContents?.on('console-message', (event, level, message, line, sourceId) => {
+      if (app.isPackaged) return;
       console.log(`[projector console] [level ${level}] ${message} (${sourceId}:${line})`);
     });
     projectorWindow.webContents?.on('did-fail-load', (e, errorCode, errorDescription, validatedURL) => {
@@ -274,6 +287,7 @@ function createWindows() {
     });
   }
   if (projectorWindow) projectorWindow.webContents?.on('dom-ready', async () => {
+    if (app.isPackaged) return;
     try {
       const bodyText = await projectorWindow.webContents.executeJavaScript('document.body.innerText.slice(0,400)');
       const childCount = await projectorWindow.webContents.executeJavaScript('document.body.children.length');
@@ -747,24 +761,44 @@ ipcMain.handle('projector-open', async () => {
 });
 
 // --- Auto-updater (electron-updater) conectado a GitHub Releases ---
+// Descarga controlada por el operador (autoDownload=false): la app avisa y el
+// usuario decide cuándo descargar e instalar.
+function sendUpdater(channel, payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, payload);
+  }
+}
+
 if (app.isPackaged) {
-  autoUpdater.autoDownload = true;
+  autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
 }
 
-autoUpdater.on('update-available', (info) => {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('update-available', info);
+autoUpdater.on('update-available', (info) => sendUpdater('updater:available', info));
+autoUpdater.on('update-not-available', (info) => sendUpdater('updater:not-available', info));
+autoUpdater.on('download-progress', (p) => sendUpdater('updater:progress', p));
+autoUpdater.on('update-downloaded', (info) => sendUpdater('updater:downloaded', info));
+autoUpdater.on('error', (err) => sendUpdater('updater:error', { message: String(err && err.message ? err.message : err) }));
+
+ipcMain.handle('updater:check', async () => {
+  try {
+    const result = await autoUpdater.checkForUpdates();
+    return { ok: true, version: result && result.updateInfo ? result.updateInfo.version : null };
+  } catch (err) {
+    return { error: err.message || String(err) };
   }
 });
 
-autoUpdater.on('update-downloaded', (info) => {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('update-downloaded', info);
+ipcMain.handle('updater:download', async () => {
+  try {
+    await autoUpdater.downloadUpdate();
+    return { ok: true };
+  } catch (err) {
+    return { error: err.message || String(err) };
   }
 });
 
-ipcMain.handle('update-install', () => {
+ipcMain.handle('updater:install', () => {
   try {
     autoUpdater.quitAndInstall();
     return { ok: true };
@@ -773,13 +807,15 @@ ipcMain.handle('update-install', () => {
   }
 });
 
+ipcMain.handle('app:version', () => app.getVersion());
+
 // --- Portabilidad: exportar/importar la Lista de Culto (setlist) y abrir carpeta de datos ---
 ipcMain.handle('setlist/save', async (event, data) => {
   try {
     const res = await dialog.showSaveDialog(mainWindow, {
       title: 'Guardar Lista de Culto',
-      defaultPath: 'lista-de-culto.json',
-      filters: [{ name: 'JSON', extensions: ['json'] }]
+      defaultPath: 'lista-de-culto.iclvd',
+      filters: [{ name: 'Lista de Culto Vision ICLVD (*.iclvd)', extensions: ['iclvd'] }]
     });
     if (res.canceled || !res.filePath) return { canceled: true };
     fs.writeFileSync(res.filePath, JSON.stringify(Array.isArray(data) ? data : [], null, 2), 'utf8');
@@ -794,7 +830,7 @@ ipcMain.handle('setlist/load', async () => {
     const res = await dialog.showOpenDialog(mainWindow, {
       title: 'Cargar Lista de Culto',
       properties: ['openFile'],
-      filters: [{ name: 'JSON', extensions: ['json'] }]
+      filters: [{ name: 'Lista de Culto Vision ICLVD (*.iclvd, *.json)', extensions: ['iclvd', 'json'] }]
     });
     if (res.canceled || !res.filePaths.length) return { canceled: true };
     const parsed = JSON.parse(fs.readFileSync(res.filePaths[0], 'utf8'));
@@ -814,6 +850,62 @@ ipcMain.handle('open-data-folder', async () => {
   }
 });
 
+// --- Portabilidad: exportar/restaurar respaldo .zip de la biblioteca del usuario ---
+ipcMain.handle('backup/export', async () => {
+  try {
+    const res = await dialog.showSaveDialog(mainWindow, {
+      title: 'Exportar Respaldo',
+      defaultPath: `vision-iclvd-respaldo-${new Date().toISOString().slice(0, 10)}.zip`,
+      filters: [{ name: 'Respaldo Vision ICLVD (*.zip)', extensions: ['zip'] }]
+    });
+    if (res.canceled || !res.filePath) return { canceled: true };
+
+    const zip = new AdmZip();
+    if (fs.existsSync(songsFile)) zip.addLocalFile(songsFile);
+    if (fs.existsSync(imagesDir)) zip.addLocalFolder(imagesDir, 'images');
+    zip.writeZip(res.filePath);
+    return { canceled: false, filePath: res.filePath };
+  } catch (err) {
+    return { error: err.message || String(err) };
+  }
+});
+
+ipcMain.handle('backup/import', async () => {
+  try {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Restaurar Respaldo',
+      properties: ['openFile'],
+      filters: [{ name: 'Respaldo Vision ICLVD (*.zip)', extensions: ['zip'] }]
+    });
+    if (res.canceled || !res.filePaths.length) return { canceled: true };
+
+    const zip = new AdmZip(res.filePaths[0]);
+    const tmp = path.join(userDataRoot, '_restore_tmp_' + Date.now());
+    fs.mkdirSync(tmp, { recursive: true });
+    try {
+      zip.extractAllTo(tmp, true);
+
+      const tmpSongs = path.join(tmp, 'songs.json');
+      if (fs.existsSync(tmpSongs)) fs.copyFileSync(tmpSongs, songsFile);
+
+      const tmpImages = path.join(tmp, 'images');
+      if (fs.existsSync(tmpImages)) {
+        fs.mkdirSync(imagesDir, { recursive: true });
+        for (const f of fs.readdirSync(tmpImages)) {
+          const src = path.join(tmpImages, f);
+          const dst = path.join(imagesDir, f);
+          if (fs.statSync(src).isFile()) fs.copyFileSync(src, dst);
+        }
+      }
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+    return { canceled: false };
+  } catch (err) {
+    return { error: err.message || String(err) };
+  }
+});
+
 app.whenReady().then(() => {
   registerImageProtocol();
   createWindows();
@@ -822,7 +914,7 @@ app.whenReady().then(() => {
   if (app.isPackaged) {
     setTimeout(() => {
       try {
-        autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+        autoUpdater.checkForUpdates().catch(() => {});
       } catch (err) { /* silencioso */ }
     }, 8000);
   }

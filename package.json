@@ -37,9 +37,18 @@
       "package.json"
     ],
     "extraResources": [
-      { "from": "assets/images", "to": "assets/images" },
-      { "from": "assets/songs", "to": "assets/songs" },
-      { "from": "data/mensajes.db", "to": "data/mensajes.db" }
+      {
+        "from": "assets/images",
+        "to": "assets/images"
+      },
+      {
+        "from": "assets/songs",
+        "to": "assets/songs"
+      },
+      {
+        "from": "data/mensajes.db",
+        "to": "data/mensajes.db"
+      }
     ],
     "win": {
       "icon": "build/icon.ico",
@@ -67,7 +76,7 @@
   },
   "dependencies": {
     "@sqlite.org/sqlite-wasm": "^3.53.4-build2",
-    "better-sqlite3": "^13.0.3",
+    "adm-zip": "^0.6.1",
     "electron-updater": "^6.8.11",
     "fuse.js": "^7.4.2",
     "iconv-lite": "^0.7.3",
@@ -82,6 +91,7 @@
     "@tailwindcss/postcss": "^4.3.0",
     "@tailwindcss/vite": "^4.0.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "better-sqlite3": "^13.0.3",
     "concurrently": "^9.2.1",
     "electron": "^33.2.0",
     "electron-builder": "^25.1.8",

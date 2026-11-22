@@ -57,6 +57,7 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
   const [parrafoActivoNumero, setParrafoActivoNumero] = useState(null);
   const [parrafoObjetivo, setParrafoObjetivo] = useState(null);
   const [parrafoIrA, setParrafoIrA] = useState('');
+  const [cargando, setCargando] = useState(true);
 
   // Búsqueda con debounce
   useEffect(() => {
@@ -75,13 +76,14 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
 
   // Lista de mensajes por año
   useEffect(() => {
-    if (!api) return;
+    if (!api) { setCargando(false); return; }
     api.lista(anio || null)
       .then((r) => {
         if (r && r.error) { setError(r.error); setLista([]); }
         else { setError(null); setLista(Array.isArray(r) ? r : []); }
       })
-      .catch((e) => { setError(String(e)); setLista([]); });
+      .catch((e) => { setError(String(e)); setLista([]); })
+      .finally(() => setCargando(false));
   }, [anio, api]);
 
   const abrirMensaje = (mensajeId, parrafoNumero) => {
@@ -174,6 +176,10 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
   useEffect(() => {
     if (!diapositivas.length) return;
     const onKeyDown = (e) => {
+      // No interferir mientras se escribe en inputs/textarea/select
+      const el = e.target;
+      const tag = (el && el.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el && el.isContentEditable === true)) return;
       const idx = diapositivas.findIndex((s) => s.etiqueta === parrafoActivoNumero);
       if (e.key === 'ArrowDown') {
         e.preventDefault();
@@ -280,7 +286,12 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
                 ))
               )
             ) : (
-              listaFiltrada.length === 0 ? (
+              cargando ? (
+                <div className="text-xs text-zinc-500 italic p-4 flex items-center gap-2">
+                  <span className="w-3 h-3 border-2 border-zinc-600 border-t-blue-500 rounded-full animate-spin shrink-0" />
+                  Cargando base de mensajes...
+                </div>
+              ) : listaFiltrada.length === 0 ? (
                 <div className="text-xs text-zinc-500 italic p-4">No hay mensajes en este año.</div>
               ) : (
                 listaFiltrada.map((m) => (
