@@ -229,6 +229,7 @@ const persistSongs = (songs, songbooks, deleted = [], hidden = []) => {
   //  - himnarios creados por el usuario (vacío o con canciones)
   //  - canciones añadidas/editadas por el usuario dentro de un himnario (source !== 'imported')
   const userSongbooks = (songbooks || [])
+    .filter(book => !book.esNativo || !!book.userCreated) // nunca persistir himnarios nativos
     .map(book => ({
       name: book.name,
       userCreated: !!book.userCreated,
@@ -286,6 +287,11 @@ const loadImagesAsync = async () => {
 
 const normalizeText = (text) => 
   text ? text.toString().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") : "";
+
+// Normaliza el nombre de un himnario para usarlo como llave única
+// (minúsculas, sin acentos y con espacios colapsados).
+const normalizarNombreHimnario = (name) =>
+  String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 // Paleta de fondos sólidos (agrupada en la carpeta fija del sistema «Fondos Sólidos»)
 const FONDOS_SOLIDOS = [
@@ -883,23 +889,28 @@ function Operador() {
           console.warn('⚠️ Error cargando cancioneros:', e); 
         }
 
-        // 3. Combinar himnarios importados con canciones personalizadas del usuario
+        // 3. Combinar himnarios nativos (integrados) con himnarios/canciones del usuario.
+        //    La llave única es el nombre normalizado (minúsculas + espacios colapsados)
+        //    para evitar duplicados entre "Himnario Fe y Alabanza" y sus variantes.
+        const hiddenKeys = new Set(Array.from(hiddenBooks).map(normalizarNombreHimnario));
         const mergedSongbooksMap = new Map();
         importedSongbooks.forEach(book => {
-          if (hiddenBooks.has(book.name)) return; // himnario eliminado por el usuario
+          const key = normalizarNombreHimnario(book.name);
+          if (hiddenKeys.has(key)) return; // himnario nativo oculto por el usuario
           const songs = (book.songs || []).filter(s => !deletedSigs.has(songSignature(s)));
-          mergedSongbooksMap.set(book.name, { ...book, songs });
+          mergedSongbooksMap.set(key, { ...book, name: book.name, esNativo: true, songs });
         });
         persistedSongbooks.forEach(book => {
+          const key = normalizarNombreHimnario(book.name);
           const userSongs = (book.songs || []).filter(s => !deletedSigs.has(songSignature(s)));
-          if (mergedSongbooksMap.has(book.name)) {
-            const existing = mergedSongbooksMap.get(book.name);
+          if (mergedSongbooksMap.has(key)) {
+            const existing = mergedSongbooksMap.get(key);
             existing.userCreated = existing.userCreated || !!book.userCreated;
             const userIds = new Set(userSongs.map(s => s.id));
             const remainingImported = (existing.songs || []).filter(s => !userIds.has(s.id));
             existing.songs = [...userSongs, ...remainingImported];
           } else {
-            mergedSongbooksMap.set(book.name, { name: book.name, songs: userSongs, userCreated: !!book.userCreated });
+            mergedSongbooksMap.set(key, { name: book.name, songs: userSongs, userCreated: !!book.userCreated });
           }
         });
         const mergedSongbooks = Array.from(mergedSongbooksMap.values()).sort((a, b) => a.name.localeCompare(b.name));
@@ -1346,7 +1357,7 @@ function Operador() {
   const confirmarCrearHimnario = () => {
     const nombre = (nuevoHimnarioNombre || '').trim();
     if (!nombre) return;
-    if (nombre === 'Local' || nombre === 'Todas' || (songbooks || []).some(b => String(b.name).toLowerCase() === nombre.toLowerCase())) {
+    if (nombre === 'Local' || nombre === 'Todas' || (songbooks || []).some(b => normalizarNombreHimnario(b.name) === normalizarNombreHimnario(nombre))) {
       window.alert('Ya existe un himnario con ese nombre.');
       return;
     }
@@ -1364,6 +1375,7 @@ function Operador() {
     if (!nombre || nombre === 'Todas' || nombre === 'Local') return;
     const book = (songbooks || []).find(b => b.name === nombre);
     if (!book) return;
+    if (book.esNativo) return; // los himnarios nativos del sistema no se pueden eliminar
     const userSongs = (book.songs || []).filter(s => s.source !== 'imported');
     const importedCount = (book.songs || []).length - userSongs.length;
     const detalle = [
@@ -1710,7 +1722,7 @@ function Operador() {
                   <button onClick={crearHimnario} className="h-8 px-2 inline-flex items-center gap-1 rounded-lg bg-zinc-800/70 border border-zinc-700 text-xs text-zinc-300 hover:text-white hover:bg-zinc-700 transition shrink-0" title="Nuevo himnario">
                     <Plus size={13} /> Himnario
                   </button>
-                  <button onClick={() => eliminarHimnario(selectedSongbook)} disabled={selectedSongbook === 'Todas' || selectedSongbook === 'Local'} className="h-8 w-8 inline-flex items-center justify-center rounded-lg bg-zinc-800/70 border border-zinc-800 text-zinc-400 hover:text-red-400 hover:border-red-500/40 transition shrink-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-zinc-400 disabled:hover:border-zinc-800" title="Eliminar himnario">
+                  <button onClick={() => eliminarHimnario(selectedSongbook)} disabled={selectedSongbook === 'Todas' || selectedSongbook === 'Local' || (songbooks || []).some(b => b.name === selectedSongbook && b.esNativo)} className="h-8 w-8 inline-flex items-center justify-center rounded-lg bg-zinc-800/70 border border-zinc-800 text-zinc-400 hover:text-red-400 hover:border-red-500/40 transition shrink-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-zinc-400 disabled:hover:border-zinc-800" title={(songbooks || []).some(b => b.name === selectedSongbook && b.esNativo) ? 'Himnario nativo (no se puede eliminar)' : 'Eliminar himnario'}>
                     <Trash2 size={14} />
                   </button>
                 </div>

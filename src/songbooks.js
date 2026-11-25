@@ -253,11 +253,11 @@ export async function loadSongbooks() {
     const rawImport = glob[filePath];
     const text = typeof rawImport === 'function' ? await rawImport() : rawImport;
     const parsed = parseSongbookText(text, filePath);
-    if (parsed) entries.push(parsed);
+    if (parsed) entries.push({ ...parsed, esNativo: true });
     else {
       // Push an empty placeholder so UI shows the himnario name even if parsing failed
       const nm = name.replace(/\.js$/i, '');
-      entries.push({ name: nm, songs: [] });
+      entries.push({ name: nm, songs: [], esNativo: true });
     }
   }
 
