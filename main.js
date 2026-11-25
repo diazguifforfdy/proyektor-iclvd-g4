@@ -210,6 +210,7 @@ const imagesDir = path.join(assetsRoot, 'images');
 const metadataFile = path.join(imagesDir, 'images.json');
 const songsDir = path.join(assetsRoot, 'songs');
 const songsFile = path.join(songsDir, 'songs.json');
+const foldersFile = path.join(assetsRoot, 'folders.json');
 
 // Base de datos de mensajes (solo lectura): en producción se lee directamente
 // desde resources/data (no se copia a userData); en desarrollo desde ./data.
@@ -794,6 +795,28 @@ ipcMain.handle('open-data-folder', async () => {
   }
 });
 
+// --- Carpetas de imágenes: persistencia en disco (folders.json) ---
+ipcMain.handle('folders/list', async () => {
+  try {
+    if (fs.existsSync(foldersFile)) {
+      const parsed = JSON.parse(fs.readFileSync(foldersFile, 'utf8'));
+      return Array.isArray(parsed) ? parsed : [];
+    }
+    return [];
+  } catch (err) {
+    return [];
+  }
+});
+
+ipcMain.handle('folders/save', async (event, folders) => {
+  try {
+    fs.writeFileSync(foldersFile, JSON.stringify(Array.isArray(folders) ? folders : [], null, 2));
+    return { ok: true };
+  } catch (err) {
+    return { error: err.message || String(err) };
+  }
+});
+
 // --- Portabilidad: exportar/restaurar respaldo .zip de la biblioteca del usuario ---
 ipcMain.handle('backup/export', async () => {
   try {
@@ -806,6 +829,7 @@ ipcMain.handle('backup/export', async () => {
 
     const zip = new AdmZip();
     if (fs.existsSync(songsFile)) zip.addLocalFile(songsFile);
+    if (fs.existsSync(foldersFile)) zip.addLocalFile(foldersFile);
     if (fs.existsSync(imagesDir)) zip.addLocalFolder(imagesDir, 'images');
     zip.writeZip(res.filePath);
     return { canceled: false, filePath: res.filePath };
@@ -831,6 +855,9 @@ ipcMain.handle('backup/import', async () => {
 
       const tmpSongs = path.join(tmp, 'songs.json');
       if (fs.existsSync(tmpSongs)) fs.copyFileSync(tmpSongs, songsFile);
+
+      const tmpFolders = path.join(tmp, 'folders.json');
+      if (fs.existsSync(tmpFolders)) fs.copyFileSync(tmpFolders, foldersFile);
 
       const tmpImages = path.join(tmp, 'images');
       if (fs.existsSync(tmpImages)) {

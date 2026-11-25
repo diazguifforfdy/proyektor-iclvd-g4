@@ -22,7 +22,7 @@ const guardarSetlist = (lista) => {
 };
 
 export const useStore = create((set) => ({
-  texto: 'Bienvenidos',
+  texto: 'Dios te bendiga, eres Bienvenido',
   titulo: '',
   fondo: 'linear-gradient(to bottom right, #000000, #1e293b)',
   isBlackout: false,
@@ -32,7 +32,7 @@ export const useStore = create((set) => ({
   fuente: 'Montserrat, sans-serif',
   negrita: false,
   autoSize: true,
-  tamanoLetra: 80,   // tamaño manual de fuente (px) cuando autoSize está desactivado
+  tamanoLetra: 64,   // tamaño manual de fuente (px) cuando autoSize está desactivado
   mayusculas: true,
   colorTexto: '#ffffff',
   colorSombra: '#000000',
@@ -110,7 +110,7 @@ export const useStore = create((set) => ({
 
   // Iluminación (dimmer) y ajuste de imagen del proyector
   iluminacion: 100,
-  modoImagen: 'contain',   // 'cover' | 'contain' | 'fill'
+  modoImagen: 'cover',   // 'cover' | 'contain' | 'fill'
   mostrarPieFoto: false,
   pieFoto: '',
   velocidadCintillo: 25,

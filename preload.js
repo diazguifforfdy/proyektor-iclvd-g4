@@ -51,6 +51,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openDataFolder: () => ipcRenderer.invoke('open-data-folder'),
   exportBackup: () => ipcRenderer.invoke('backup/export'),
   importBackup: () => ipcRenderer.invoke('backup/import'),
+  listFolders: () => ipcRenderer.invoke('folders/list'),
+  saveFolders: (folders) => ipcRenderer.invoke('folders/save', folders),
 
   // ---------- Actualizaciones automáticas (electron-updater, 1 clic) ----------
   checkForUpdates: () => ipcRenderer.invoke('updater:check'),

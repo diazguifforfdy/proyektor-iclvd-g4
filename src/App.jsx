@@ -858,12 +858,26 @@ function Operador() {
   const usarColorFondo = (c) => { setFondo(c.color); useStore.setState({ pieFoto: '' }); };
   const proyectarColor = (c) => useStore.setState({ fondo: c.color, showText: false, isBlackout: false, pieFoto: '' });
 
-  // Persistencia de carpetas del usuario
+  // Persistencia de carpetas del usuario (localStorage + disco vía IPC)
   useEffect(() => {
     if (isBrowser) {
       try { window.localStorage.setItem('iclvd_folders', JSON.stringify(folders)); } catch (err) {}
     }
+    if (window.electronAPI?.saveFolders) {
+      window.electronAPI.saveFolders(folders).catch(() => {});
+    }
   }, [folders]);
+
+  // Carga las carpetas persistidas en disco (Electron) y las combina con las locales
+  useEffect(() => {
+    const api = window.electronAPI;
+    if (!api || typeof api.listFolders !== 'function') return;
+    api.listFolders().then((list) => {
+      if (Array.isArray(list) && list.length) {
+        setFolders(prev => Array.from(new Set([...(prev || []), ...list])));
+      }
+    }).catch(() => {});
+  }, []);
 
   // ═══════════════════════════════════════════════════════════════════════
   // EFECTO: CARGA INICIAL (Ejecuta una sola vez)
@@ -1520,7 +1534,7 @@ function Operador() {
   };
 
   return (
-    <div className="w-screen h-screen overflow-hidden flex bg-[#0d0e12] text-zinc-100 font-sans select-none relative border border-slate-700/80">
+    <div className="w-screen h-screen overflow-hidden flex bg-[#0d0e12] text-zinc-100 font-sans select-none relative border border-white/15">
       
       {/* ============ SIDEBAR DE NAVEGACIÓN ============ */}
       <nav className="w-20 bg-[#15171e] border-r border-zinc-800/80 flex flex-col items-center py-6 gap-6">
@@ -2065,8 +2079,8 @@ function Operador() {
                                 <div className="text-xs font-semibold text-zinc-200 truncate" title={img.filename}>{cleanImageName(img.filename)}</div>
                                 <div className="text-[10px] text-zinc-400 truncate mt-0.5">{img.category || 'Papelería'}</div>
                                 <div className="flex gap-1.5 mt-2">
-                                  <button onClick={() => useImageAsBackground(img)} title="Usar como fondo de la letra" className="flex-1 inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold transition whitespace-nowrap"><Image size={12} /> Usar de Fondo</button>
-                                  <button onClick={() => projectImageOnly(img)} title="Proyectar solo la imagen (sin texto)" className="flex-1 inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-white text-[11px] font-bold transition whitespace-nowrap"><Monitor size={12} /> Solo Imagen</button>
+                                  <button onClick={() => useImageAsBackground(img)} title="Usar como fondo de la letra" className="flex-1 inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold transition whitespace-nowrap"><Image size={12} /> Fondo</button>
+                                  <button onClick={() => projectImageOnly(img)} title="Proyectar solo la imagen (sin texto)" className="flex-1 inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-white text-[11px] font-bold transition whitespace-nowrap"><Monitor size={12} /> Sola</button>
                                 </div>
                               </div>
                             </div>
