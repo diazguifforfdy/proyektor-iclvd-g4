@@ -1,6 +1,6 @@
 {
   "name": "vision-iclvd",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Vision ICLVD - Software de proyección audiovisual en vivo para cultos y eventos",
   "main": "main.js",
   "scripts": {
@@ -9,8 +9,9 @@
     "preview": "vite preview",
     "dist": "npm run build && electron-builder",
     "build:win": "npm run build && electron-builder --win",
-    "electron": "concurrently \"npm run dev\" \"wait-on http://127.0.0.1:5173 && electron .\"",
-    "start": "concurrently \"npm run dev\" \"wait-on http://127.0.0.1:5173 && electron .\"",
+    "publish:win": "npm run build && electron-builder --win --publish always",
+    "electron": "node ./scripts/launch-dev.js",
+    "start": "node ./scripts/launch-dev.js",
     "importar-mensajes": "node scripts/importar-mensajes.js",
     "crear-db": "node scripts/crear-db-mensajes.js",
     "buscar": "node scripts/buscar-mensajes.js"

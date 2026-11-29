@@ -1,8 +1,27 @@
-const { app, BrowserWindow, screen, ipcMain, dialog, protocol, utilityProcess, shell } = require('electron');
+const { app, BrowserWindow, screen, ipcMain, dialog, protocol, utilityProcess, shell, session, desktopCapturer } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { autoUpdater } = require('electron-updater');
 const AdmZip = require('adm-zip');
+
+// Extensiones de imagen permitidas (validación de seguridad en respaldos y cargas)
+const ALLOWED_IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp']);
+
+// Escritura atómica asíncrona: escribe en archivo temporal y renombra,
+// evitando corrupción de JSON ante apagones y sin bloquear el event loop en vivo.
+async function writeFileAtomic(filePath, content) {
+  const dir = path.dirname(filePath);
+  await fs.promises.mkdir(dir, { recursive: true });
+  const tmpPath = `${filePath}.${Date.now()}-${Math.random().toString(36).slice(2, 7)}.tmp`;
+  await fs.promises.writeFile(tmpPath, content, 'utf8');
+  try {
+    await fs.promises.rename(tmpPath, filePath);
+  } catch (err) {
+    // Fallback en Windows si el destino está momentáneamente bloqueado
+    await fs.promises.copyFile(tmpPath, filePath);
+    await fs.promises.unlink(tmpPath).catch(() => {});
+  }
+}
 
 // Conserva la carpeta de datos del usuario (canciones, imágenes, configuración)
 // aunque la app se renombró de "Proyektor ICLVD" a "Vision ICLVD".
@@ -211,6 +230,8 @@ const metadataFile = path.join(imagesDir, 'images.json');
 const songsDir = path.join(assetsRoot, 'songs');
 const songsFile = path.join(songsDir, 'songs.json');
 const foldersFile = path.join(assetsRoot, 'folders.json');
+const bibleDir = path.join(assetsRoot, 'bible');
+const englishBibleFile = path.join(bibleDir, 'english-bible.json');
 
 // Base de datos de mensajes (solo lectura): en producción se lee directamente
 // desde resources/data (no se copia a userData); en desarrollo desde ./data.
@@ -310,13 +331,14 @@ ipcMain.handle('images/open-dialog', async () => {
     }
   }
 
-  fs.writeFileSync(metadataFile, JSON.stringify(metadata, null, 2));
+  await writeFileAtomic(metadataFile, JSON.stringify(metadata, null, 2));
   return metadata;
 });
 
 ipcMain.handle('images/list', async () => {
   try {
-    const metadata = JSON.parse(fs.readFileSync(metadataFile, 'utf8')) || [];
+    const raw = await fs.promises.readFile(metadataFile, 'utf8');
+    const metadata = JSON.parse(raw) || [];
     return metadata;
   } catch (err) {
     return [];
@@ -325,7 +347,7 @@ ipcMain.handle('images/list', async () => {
 
 ipcMain.handle('images/update-metadata', async (event, metadata) => {
   try {
-    fs.writeFileSync(metadataFile, JSON.stringify(metadata, null, 2));
+    await writeFileAtomic(metadataFile, JSON.stringify(metadata, null, 2));
     return { ok: true };
   } catch (err) {
     console.error('Error guardando metadata', err);
@@ -339,15 +361,16 @@ ipcMain.handle('images/delete', async (event, filename) => {
     const safe = path.basename(String(filename || ''));
     if (safe) {
       const full = path.join(imagesDir, safe);
-      if (fs.existsSync(full)) {
-        try { fs.unlinkSync(full); } catch (err) {
+      if (full.startsWith(imagesDir) && fs.existsSync(full)) {
+        try { await fs.promises.unlink(full); } catch (err) {
           console.warn('No se pudo borrar el archivo del disco', full, err);
         }
       }
     }
-    const metadata = JSON.parse(fs.readFileSync(metadataFile, 'utf8')) || [];
+    const raw = await fs.promises.readFile(metadataFile, 'utf8');
+    const metadata = JSON.parse(raw) || [];
     const next = metadata.filter((m) => m.filename !== filename);
-    fs.writeFileSync(metadataFile, JSON.stringify(next, null, 2));
+    await writeFileAtomic(metadataFile, JSON.stringify(next, null, 2));
     return next;
   } catch (err) {
     console.error('Error eliminando imagen', err);
@@ -444,7 +467,7 @@ ipcMain.handle('songs/save', async (event, payload) => {
       normalized.hidden = Array.isArray(payload.hidden) ? payload.hidden : [];
     }
 
-    fs.writeFileSync(songsFile, JSON.stringify(normalized, null, 2));
+    await writeFileAtomic(songsFile, JSON.stringify(normalized, null, 2));
     return { ok: true };
   } catch (err) {
     return { ok: false, error: String(err) };
@@ -588,16 +611,50 @@ function sendProjectorState() {
   }
 }
 
-// Abre o reubica la ventana del proyector en el monitor externo (hot-plug HDMI)
-async function abrirProyector() {
+// Lista los monitores conectados para selector multipantalla
+ipcMain.handle('displays:list', async () => {
+  const primary = screen.getPrimaryDisplay();
+  return screen.getAllDisplays().map((d, idx) => ({
+    id: d.id,
+    label: d.label || (d.id === primary.id ? 'Pantalla Principal' : `Monitor Externo ${idx}`),
+    isPrimary: d.id === primary.id,
+    width: d.bounds.width,
+    height: d.bounds.height,
+    x: d.bounds.x,
+    y: d.bounds.y,
+  }));
+});
+
+// Abre o reubica la ventana del proyector en el monitor elegido (o externo HDMI, con opción de ventana previa)
+async function abrirProyector(displayId = null, allowWindowed = false) {
   const displays = screen.getAllDisplays();
-  const external = displays.find((d) => d.bounds.x !== 0 || d.bounds.y !== 0);
-  if (!external) return { error: 'No se detectó un monitor externo (HDMI). Conéctalo y vuelve a intentarlo.' };
+  const primary = screen.getPrimaryDisplay();
+  let target = null;
+  if (displayId != null) {
+    target = displays.find((d) => String(d.id) === String(displayId)) || null;
+  }
+  if (!target) {
+    target = displays.find((d) => d.id !== primary.id) || displays.find((d) => d.bounds.x !== 0 || d.bounds.y !== 0) || null;
+  }
+
+  let windowedMode = false;
+  if (!target) {
+    if (!allowWindowed) {
+      return { error: 'No se detectó un monitor externo (HDMI). Conéctalo o activa la vista en ventana.', noExternal: true };
+    }
+    target = primary;
+    windowedMode = true;
+  }
+
+  const isTargetPrimary = target.id === primary.id;
+  if (isTargetPrimary && !windowedMode && displays.length === 1) {
+    windowedMode = true;
+  }
 
   if (!projectorWindow || projectorWindow.isDestroyed()) {
     projectorWindow = new BrowserWindow({
-      width: external.bounds.width,
-      height: external.bounds.height,
+      width: windowedMode ? Math.min(1280, Math.round(target.bounds.width * 0.7)) : target.bounds.width,
+      height: windowedMode ? Math.min(720, Math.round(target.bounds.height * 0.7)) : target.bounds.height,
       title: 'Vision ICLVD - Proyector',
       autoHideMenuBar: true,
       backgroundColor: '#000000',
@@ -611,7 +668,7 @@ async function abrirProyector() {
       sendProjectorState();
     });
 
-    // Permite alternar pantalla completa con F11
+    // Permite alternar pantalla completa con F11 o salir con Escape en modo ventana
     projectorWindow.webContents?.on('before-input-event', (event, input) => {
       if (input.type === 'keyDown' && input.key === 'F11') {
         event.preventDefault();
@@ -628,7 +685,7 @@ async function abrirProyector() {
           if (projectorWindow && !projectorWindow.isDestroyed()) {
             projectorWindow.webContents.send('sync-projector', lastProjectorState);
           }
-        }, 300);
+        }, 250);
       }
     });
 
@@ -657,16 +714,23 @@ async function abrirProyector() {
     }
   }
 
-  projectorWindow.setBounds({ x: external.bounds.x, y: external.bounds.y, width: external.bounds.width, height: external.bounds.height });
-  projectorWindow.setFullScreen(true);
+  if (windowedMode) {
+    projectorWindow.setFullScreen(false);
+    projectorWindow.center();
+  } else {
+    projectorWindow.setBounds({ x: target.bounds.x, y: target.bounds.y, width: target.bounds.width, height: target.bounds.height });
+    projectorWindow.setFullScreen(true);
+  }
   projectorWindow.focus();
   sendProjectorState();
-  return { ok: true };
+  return { ok: true, windowed: windowedMode, displayId: target.id };
 }
 
-ipcMain.handle('projector-open', async () => {
+ipcMain.handle('projector-open', async (_event, opts) => {
   try {
-    return await abrirProyector();
+    const displayId = opts && typeof opts === 'object' ? opts.displayId : null;
+    const allowWindowed = Boolean(opts && typeof opts === 'object' && opts.allowWindowed);
+    return await abrirProyector(displayId, allowWindowed);
   } catch (err) {
     return { error: err.message || String(err) };
   }
@@ -763,7 +827,7 @@ ipcMain.handle('setlist/save', async (event, data) => {
       filters: [{ name: 'Lista de Culto Vision ICLVD (*.iclvd)', extensions: ['iclvd'] }]
     });
     if (res.canceled || !res.filePath) return { canceled: true };
-    fs.writeFileSync(res.filePath, JSON.stringify(Array.isArray(data) ? data : [], null, 2), 'utf8');
+    await writeFileAtomic(res.filePath, JSON.stringify(Array.isArray(data) ? data : [], null, 2));
     return { canceled: false, filePath: res.filePath };
   } catch (err) {
     return { error: err.message || String(err) };
@@ -810,10 +874,97 @@ ipcMain.handle('folders/list', async () => {
 
 ipcMain.handle('folders/save', async (event, folders) => {
   try {
-    fs.writeFileSync(foldersFile, JSON.stringify(Array.isArray(folders) ? folders : [], null, 2));
+    await writeFileAtomic(foldersFile, JSON.stringify(Array.isArray(folders) ? folders : [], null, 2));
     return { ok: true };
   } catch (err) {
     return { error: err.message || String(err) };
+  }
+});
+
+// --- Biblia en Inglés (offline en disco) ---
+ipcMain.handle('bible/load-english', async () => {
+  try {
+    if (fs.existsSync(englishBibleFile)) {
+      const raw = await fs.promises.readFile(englishBibleFile, 'utf8');
+      return { ok: true, data: JSON.parse(raw) };
+    }
+    return { ok: false, notFound: true };
+  } catch (err) {
+    return { ok: false, error: err.message || String(err) };
+  }
+});
+
+ipcMain.handle('bible/import-english', async () => {
+  try {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Importar Biblia en Inglés (JSON - KJV, NIV, ESV, etc.)',
+      properties: ['openFile'],
+      filters: [{ name: 'Archivo JSON de Biblia (*.json)', extensions: ['json'] }]
+    });
+    if (res.canceled || !res.filePaths.length) return { canceled: true };
+    const raw = await fs.promises.readFile(res.filePaths[0], 'utf8');
+    const parsed = JSON.parse(raw);
+    await writeFileAtomic(englishBibleFile, JSON.stringify(parsed));
+    return { canceled: false, ok: true, data: parsed };
+  } catch (err) {
+    return { error: 'Archivo JSON de Biblia inválido: ' + (err.message || String(err)) };
+  }
+});
+
+// --- Transcripción de Audio del Sermón (Whisper Local Offline o API compatible OpenAI/Groq) ---
+ipcMain.handle('audio/transcribe', async (_event, payload) => {
+  try {
+    const { audioBytes, mimeType, endpoint, apiKey, model, language } = payload || {};
+    if (!endpoint || !/^https?:\/\//i.test(String(endpoint))) {
+      return { error: 'URL de servidor Whisper no válida.' };
+    }
+    if (!audioBytes || !audioBytes.length) {
+      return { text: '' };
+    }
+
+    const buffer = Buffer.from(audioBytes);
+    const ext = String(mimeType || '').includes('wav') ? 'wav' : 'webm';
+    const blob = new Blob([buffer], { type: mimeType || 'audio/webm' });
+
+    const form = new FormData();
+    form.append('file', blob, `chunk.${ext}`);
+    if (model) form.append('model', String(model));
+    if (language && language !== 'auto') form.append('language', String(language));
+    form.append('response_format', 'json');
+
+    const headers = {};
+    if (apiKey && String(apiKey).trim()) {
+      headers.Authorization = `Bearer ${String(apiKey).trim()}`;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    let resp;
+    try {
+      resp = await fetch(String(endpoint), {
+        method: 'POST',
+        headers,
+        body: form,
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (!resp.ok) {
+      const detail = await resp.text().catch(() => '');
+      return { error: `Error STT (${resp.status}): ${detail.slice(0, 180)}` };
+    }
+
+    const contentType = resp.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      const json = await resp.json();
+      return { ok: true, text: String(json.text || json.transcript || '').trim() };
+    }
+    const text = await resp.text();
+    return { ok: true, text: String(text || '').trim() };
+  } catch (err) {
+    return { error: err?.name === 'AbortError' ? 'Tiempo de espera agotado en transcripción.' : (err.message || String(err)) };
   }
 });
 
@@ -848,28 +999,53 @@ ipcMain.handle('backup/import', async () => {
     if (res.canceled || !res.filePaths.length) return { canceled: true };
 
     const zip = new AdmZip(res.filePaths[0]);
-    const tmp = path.join(userDataRoot, '_restore_tmp_' + Date.now());
-    fs.mkdirSync(tmp, { recursive: true });
+    const tmp = path.resolve(userDataRoot, '_restore_tmp_' + Date.now());
+    await fs.promises.mkdir(tmp, { recursive: true });
     try {
-      zip.extractAllTo(tmp, true);
+      // Extracción segura contra Zip Slip: valida cada entrada antes de escribirla
+      for (const entry of zip.getEntries()) {
+        if (entry.isDirectory) continue;
+        const normalizedName = entry.entryName.replace(/\\/g, '/').replace(/^\/+/, '');
+        const resolvedDest = path.resolve(tmp, normalizedName);
+        if (!resolvedDest.startsWith(tmp + path.sep)) {
+          throw new Error(`Archivo sospechoso detectado en el respaldo: ${entry.entryName}`);
+        }
+        await fs.promises.mkdir(path.dirname(resolvedDest), { recursive: true });
+        await fs.promises.writeFile(resolvedDest, entry.getData());
+      }
 
       const tmpSongs = path.join(tmp, 'songs.json');
-      if (fs.existsSync(tmpSongs)) fs.copyFileSync(tmpSongs, songsFile);
+      if (fs.existsSync(tmpSongs)) {
+        const rawSongs = await fs.promises.readFile(tmpSongs, 'utf8');
+        JSON.parse(rawSongs); // valida JSON íntegro antes de sobreescribir
+        await writeFileAtomic(songsFile, rawSongs);
+      }
 
       const tmpFolders = path.join(tmp, 'folders.json');
-      if (fs.existsSync(tmpFolders)) fs.copyFileSync(tmpFolders, foldersFile);
+      if (fs.existsSync(tmpFolders)) {
+        const rawFolders = await fs.promises.readFile(tmpFolders, 'utf8');
+        JSON.parse(rawFolders);
+        await writeFileAtomic(foldersFile, rawFolders);
+      }
 
       const tmpImages = path.join(tmp, 'images');
       if (fs.existsSync(tmpImages)) {
-        fs.mkdirSync(imagesDir, { recursive: true });
-        for (const f of fs.readdirSync(tmpImages)) {
-          const src = path.join(tmpImages, f);
-          const dst = path.join(imagesDir, f);
-          if (fs.statSync(src).isFile()) fs.copyFileSync(src, dst);
+        await fs.promises.mkdir(imagesDir, { recursive: true });
+        const entries = await fs.promises.readdir(tmpImages);
+        for (const f of entries) {
+          const safe = path.basename(f);
+          const ext = path.extname(safe).toLowerCase();
+          if (safe !== 'images.json' && !ALLOWED_IMAGE_EXTS.has(ext)) continue;
+          const src = path.join(tmpImages, safe);
+          const dst = path.join(imagesDir, safe);
+          const stat = await fs.promises.stat(src);
+          if (stat.isFile()) {
+            await fs.promises.copyFile(src, dst);
+          }
         }
       }
     } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      await fs.promises.rm(tmp, { recursive: true, force: true });
     }
     return { canceled: false };
   } catch (err) {
@@ -878,6 +1054,27 @@ ipcMain.handle('backup/import', async () => {
 });
 
 app.whenReady().then(() => {
+  // Permite captura de audio del sistema (Zoom / PC loopback en Windows WASAPI)
+  // y acceso al micrófono/interfaz de audio para el Asistente de Sermón en Vivo.
+  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+    const allowed = permission === 'media' || permission === 'audioCapture' || permission === 'display-capture';
+    callback(allowed);
+  });
+
+  session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
+    try {
+      const sources = await desktopCapturer.getSources({ types: ['screen'] });
+      if (sources && sources.length > 0) {
+        callback({ video: sources[0], audio: 'loopback' });
+      } else {
+        callback({});
+      }
+    } catch (err) {
+      console.error('[audio-loopback] error obteniendo fuente de pantalla/audio:', err);
+      callback({});
+    }
+  });
+
   registerImageProtocol();
   createWindows();
 

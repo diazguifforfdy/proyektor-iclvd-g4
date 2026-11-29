@@ -1,6 +1,6 @@
 import { Routes, Route } from 'react-router-dom';
-import { useStore } from './store';
-import React, { useState, useEffect, useMemo, useRef, useLayoutEffect } from 'react';
+import { useStore, extractProjectorPayload } from './store';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 // Biblia (RVR1960) en src/data/biblia/
 import bibliaDataRaw from './data/biblia/RVR1960 - Spanish.json';
 
@@ -64,13 +64,26 @@ import {
   Search, Music, Image, MonitorOff, Type, Settings, Play, 
   Layers, Eye, EyeOff, Moon, Zap, Volume2, Palette, BookOpen, Heart, 
   RotateCcw, Pencil, Trash2, Plus, X, ChevronRight, ListMusic, FileText, Sliders,
-  ListPlus, ChevronUp, ChevronDown, Megaphone, ExternalLink, QrCode, Monitor, FolderOpen
+  ListPlus, ChevronUp, ChevronDown, Megaphone, ExternalLink, QrCode, Monitor, FolderOpen,
+  Languages, Upload, Sparkles
 } from 'lucide-react';
 import { buildSongsIndex } from './search';
 import { buildBibleIndex, suggestBible } from './searchBible';
 import { loadSongbooks } from './songbooks';
 import imagesMetadata from '../assets/images/images.json';
 import MensajesView from './modules/mensajes/MensajesView';
+import ProyectorView, { PROJECTOR_BROADCAST_CHANNEL } from './components/ProyectorView';
+import AmbientBackground, { AMBIENT_PRESETS } from './components/AmbientBackground';
+import LiveAudioAssistant from './modules/asistente/LiveAudioAssistant';
+import {
+  initOfflineEnglishBible,
+  fetchEnglishChapter,
+  getEnglishBookName,
+  getEnglishVerseSync,
+  getEnglishVerseAsync,
+  hasFullOfflineEnglishBible,
+  setOfflineEnglishBible,
+} from './modules/biblia/bilingualBible';
 
 // Enlace de donación/soporte (reemplazar por la pasarela real de PayPal)
 const PAYPAL_URL = 'https://www.paypal.com/donate/?hosted_button_id=REEMPLAZAR_AQUI';
@@ -560,50 +573,88 @@ const Reloj = React.memo(function Reloj() {
 });
 
 function Operador() {
-  const { texto, titulo, fondo, enviarTexto, setFondo, toggleBlackout, toggleText, isBlackout, showText, setEstado, fuente, negrita, autoSize, tamanoLetra, mayusculas, colorTexto, colorSombra, paddingSuperior, paddingLateral, strokeWidth, strokeColor, alineacionVertical, listaCulto, agregarAListaCulto, quitarDeListaCulto, moverItemListaCulto, vaciarListaCulto, alertaEmergencia, setAlertaEmergencia, iluminacion, modoImagen, mostrarPieFoto, pieFoto } = useStore();
+  const {
+    texto, titulo, textoSecundario, fondo, enviarTexto, setFondo, toggleBlackout, toggleText,
+    isBlackout, showText, setEstado, fuente, negrita, autoSize, tamanoLetra, mayusculas,
+    colorTexto, colorSombra, paddingSuperior, paddingLateral, strokeWidth, strokeColor,
+    alineacionVertical, listaCulto, agregarAListaCulto, quitarDeListaCulto,
+    moverItemListaCulto, vaciarListaCulto, alertaEmergencia, setAlertaEmergencia,
+    iluminacion, modoImagen, mostrarPieFoto, pieFoto,
+    modoBilingue, ambientePreset, transicion, mostrarBarraInferior,
+  } = useStore();
 
   // ═══════════════════════════════════════════════════════════════════════
-  // EFECTO: SINCRONIZAR ESTADO DEL PROYECTOR (Electron IPC)
-  // El operador es la fuente de verdad: cada cambio del store se envía
-  // a la ventana del proyector a través del puente nativo de Electron.
+  // EFECTO: SINCRONIZAR ESTADO DEL PROYECTOR (Electron IPC + BroadcastChannel Web)
+  // Funciona tanto en escritorio offline (Electron) como en navegador online.
   // ═══════════════════════════════════════════════════════════════════════
   useEffect(() => {
     const api = window.electronAPI;
-    if (!api || typeof api.sendToProjector !== 'function') return;
+    let bc = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        bc = new BroadcastChannel(PROJECTOR_BROADCAST_CHANNEL);
+      } catch { /* ignore */ }
+    }
 
     const sync = (state) => {
-      api.sendToProjector({
-        texto: state.texto,
-        titulo: state.titulo,
-        fondo: state.fondo,
-        isBlackout: state.isBlackout,
-        showText: state.showText,
-        fuente: state.fuente,
-        negrita: state.negrita,
-        autoSize: state.autoSize,
-        tamanoLetra: state.tamanoLetra,
-        mayusculas: state.mayusculas,
-        colorTexto: state.colorTexto,
-        colorSombra: state.colorSombra,
-        paddingSuperior: state.paddingSuperior,
-        paddingLateral: state.paddingLateral,
-        strokeWidth: state.strokeWidth,
-        strokeColor: state.strokeColor,
-        alineacionVertical: state.alineacionVertical,
-        alertaEmergencia: state.alertaEmergencia,
-        iluminacion: state.iluminacion,
-        modoImagen: state.modoImagen,
-        mostrarPieFoto: state.mostrarPieFoto,
-        pieFoto: state.pieFoto,
-        velocidadCintillo: state.velocidadCintillo,
-      });
+      const payload = extractProjectorPayload(state);
+      if (api && typeof api.sendToProjector === 'function') {
+        api.sendToProjector(payload);
+      }
+      if (bc) {
+        try {
+          bc.postMessage({ type: 'SYNC_STATE', payload });
+        } catch { /* ignore */ }
+      }
     };
+
+    if (bc) {
+      bc.onmessage = (ev) => {
+        if (ev.data && ev.data.type === 'REQUEST_STATE') {
+          sync(useStore.getState());
+        }
+      };
+    }
 
     // Envía el estado inicial por si el proyector se monta después
     sync(useStore.getState());
 
     const unsubscribe = useStore.subscribe(sync);
-    return unsubscribe;
+    return () => {
+      unsubscribe();
+      if (bc) {
+        try { bc.close(); } catch { /* ignore */ }
+      }
+    };
+  }, []);
+
+  // Multi-monitor y Biblia en inglés (offline/online)
+  const [displays, setDisplays] = useState([]);
+  const [selectedDisplayId, setSelectedDisplayId] = useState('');
+  const [englishBibleReady, setEnglishBibleReady] = useState(false);
+  const [englishChapterVerses, setEnglishChapterVerses] = useState([]);
+  const [loadingEnglishChapter, setLoadingEnglishChapter] = useState(false);
+
+  const cargarMonitores = async () => {
+    try {
+      if (window.electronAPI?.listDisplays) {
+        const list = await window.electronAPI.listDisplays();
+        if (Array.isArray(list)) {
+          setDisplays(list);
+          if (!selectedDisplayId) {
+            const ext = list.find((d) => !d.isPrimary);
+            if (ext) setSelectedDisplayId(String(ext.id));
+          }
+        }
+      }
+    } catch { /* ignore */ }
+  };
+
+  useEffect(() => {
+    cargarMonitores();
+    initOfflineEnglishBible().then((count) => {
+      if (count >= 60 || hasFullOfflineEnglishBible()) setEnglishBibleReady(true);
+    });
   }, []);
   
   // ═══════════════════════════════════════════════════════════════════════
@@ -1064,6 +1115,80 @@ function Operador() {
       .filter(Boolean);
   }, [selectedSongLyrics, cancionSeleccionada]);
 
+  const currentChapterVerses = useMemo(() => {
+    const book = bibliaData.find(b => b.book === selectedBook);
+    const chapter = book?.chapters?.find(c => c.chapter === selectedChapter);
+    return chapter?.verses || [];
+  }, [selectedBook, selectedChapter]);
+
+  // Carga automática del capítulo en inglés cuando el modo bilingüe está activo
+  useEffect(() => {
+    let cancelled = false;
+    if (!modoBilingue || !selectedBook || !selectedChapter) {
+      setEnglishChapterVerses([]);
+      return;
+    }
+    setLoadingEnglishChapter(true);
+    fetchEnglishChapter(selectedBook, selectedChapter)
+      .then((verses) => {
+        if (!cancelled) setEnglishChapterVerses(Array.isArray(verses) ? verses : []);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingEnglishChapter(false);
+      });
+    return () => { cancelled = true; };
+  }, [modoBilingue, selectedBook, selectedChapter, englishBibleReady]);
+
+  // Proyecta un versículo (en español o bilingüe ES arriba / EN abajo)
+  const proyectarVersiculo = async (book, chapter, verseNum, spanishText) => {
+    const refEs = `${book} ${chapter}:${verseNum}`;
+    if (!modoBilingue) {
+      enviarTexto(spanishText, refEs, { etiquetaSeccion: 'BIBLIA' });
+      return;
+    }
+    const enBook = getEnglishBookName(book);
+    const refEn = `${enBook} ${chapter}:${verseNum}`;
+    const enSync =
+      (book === selectedBook && chapter === selectedChapter && englishChapterVerses[verseNum - 1]) ||
+      getEnglishVerseSync(book, chapter, verseNum);
+
+    if (enSync) {
+      enviarTexto(spanishText, refEs, {
+        textoSecundario: enSync,
+        tituloSecundario: refEn,
+        etiquetaSeccion: 'ES · EN',
+      });
+      return;
+    }
+
+    // Proyecta de inmediato en español y actualiza con la traducción en inglés apenas llegue
+    enviarTexto(spanishText, refEs, { etiquetaSeccion: 'ES · EN' });
+    const enAsync = await getEnglishVerseAsync(book, chapter, verseNum);
+    if (enAsync) {
+      enviarTexto(spanishText, refEs, {
+        textoSecundario: enAsync,
+        tituloSecundario: refEn,
+        etiquetaSeccion: 'ES · EN',
+      });
+    }
+  };
+
+  const importarBibliaIngles = async () => {
+    if (!window.electronAPI?.importEnglishBible) {
+      mostrarAviso('La importación de Biblia offline requiere la app de escritorio.');
+      return;
+    }
+    const res = await window.electronAPI.importEnglishBible();
+    if (!res || res.canceled) return;
+    if (res.error) {
+      mostrarAviso(res.error);
+      return;
+    }
+    const count = setOfflineEnglishBible(res.data);
+    setEnglishBibleReady(count > 0);
+    mostrarAviso(`Biblia en inglés cargada offline (${count} libros).`);
+  };
+
   // ═══════════════════════════════════════════════════════════════════════
   // EFECTO: ATAJOS DE TECLADO GLOBALES EN VIVO (cabina)
   // No se activan mientras se escribe en inputs, textareas o selects.
@@ -1084,20 +1209,32 @@ function Operador() {
       switch (e.key) {
         case ' ':
         case 'ArrowDown': {
-          if (estrofas.length === 0) return;
-          e.preventDefault();
-          const siguiente = indiceActivo === -1 ? 0 : Math.min(indiceActivo + 1, estrofas.length - 1);
-          if (siguiente !== indiceActivo) {
-            enviarTexto(estrofas[siguiente], cancionSeleccionada?.titulo);
+          if (activeTab === 'canciones' && estrofas.length > 0) {
+            e.preventDefault();
+            const siguiente = indiceActivo === -1 ? 0 : Math.min(indiceActivo + 1, estrofas.length - 1);
+            if (siguiente !== indiceActivo) {
+              enviarTexto(estrofas[siguiente], cancionSeleccionada?.titulo, { etiquetaSeccion: `Estrofa ${siguiente + 1}` });
+            }
+          } else if (activeTab === 'biblias' && currentChapterVerses.length > 0) {
+            e.preventDefault();
+            const nextV = Math.min(selectedVerse + 1, currentChapterVerses.length);
+            setSelectedVerse(nextV);
+            proyectarVersiculo(selectedBook, selectedChapter, nextV, currentChapterVerses[nextV - 1]);
           }
           break;
         }
         case 'ArrowUp': {
-          if (estrofas.length === 0 || indiceActivo === -1) return;
-          e.preventDefault();
-          const anterior = Math.max(indiceActivo - 1, 0);
-          if (anterior !== indiceActivo) {
-            enviarTexto(estrofas[anterior], cancionSeleccionada?.titulo);
+          if (activeTab === 'canciones' && estrofas.length > 0 && indiceActivo !== -1) {
+            e.preventDefault();
+            const anterior = Math.max(indiceActivo - 1, 0);
+            if (anterior !== indiceActivo) {
+              enviarTexto(estrofas[anterior], cancionSeleccionada?.titulo, { etiquetaSeccion: `Estrofa ${anterior + 1}` });
+            }
+          } else if (activeTab === 'biblias' && currentChapterVerses.length > 0) {
+            e.preventDefault();
+            const prevV = Math.max(selectedVerse - 1, 1);
+            setSelectedVerse(prevV);
+            proyectarVersiculo(selectedBook, selectedChapter, prevV, currentChapterVerses[prevV - 1]);
           }
           break;
         }
@@ -1110,7 +1247,7 @@ function Operador() {
           toggleText();
           break;
         case 'Escape':
-          if (texto) setEstado({ texto: '', titulo: '' });
+          if (texto || textoSecundario) setEstado({ texto: '', titulo: '', textoSecundario: '', tituloSecundario: '' });
           break;
         default:
           break;
@@ -1119,7 +1256,7 @@ function Operador() {
 
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [activeTab, selectedSongStanzas, texto, cancionSeleccionada, enviarTexto, toggleBlackout, toggleText, setEstado]);
+  }, [activeTab, selectedSongStanzas, texto, textoSecundario, cancionSeleccionada, enviarTexto, toggleBlackout, toggleText, setEstado, selectedBook, selectedChapter, selectedVerse, currentChapterVerses, modoBilingue, englishChapterVerses]);
 
   // ═══════════════════════════════════════════════════════════════════════
   // LÓGICA DERIVADA: Biblia
@@ -1154,12 +1291,6 @@ function Operador() {
 
   const oldTestamentBooks = useMemo(() => bibliaData.filter(b => !ntBooks.has(b.book)), []);
   const newTestamentBooks = useMemo(() => bibliaData.filter(b => ntBooks.has(b.book)), []);
-
-  const currentChapterVerses = useMemo(() => {
-    const book = bibliaData.find(b => b.book === selectedBook);
-    const chapter = book?.chapters?.find(c => c.chapter === selectedChapter);
-    return chapter?.verses || [];
-  }, [selectedBook, selectedChapter]);
 
   // ═══════════════════════════════════════════════════════════════════════
   // EFECTO: Build search index cuando allSongs cambia
@@ -1526,70 +1657,148 @@ function Operador() {
       setSelectedBook(item.data.libro);
       setSelectedChapter(item.data.capitulo);
       setSelectedVerse(item.data.versiculo);
-      if (item.data.texto) enviarTexto(item.data.texto, item.titulo);
+      if (item.data.texto) {
+        proyectarVersiculo(item.data.libro, item.data.capitulo, item.data.versiculo, item.data.texto);
+      }
     } else if (item.tipo === 'mensaje' && item.data?.texto) {
       setActiveTab('mensajes');
       enviarTexto(item.data.texto, item.data.tituloProyectado || item.titulo);
     }
   };
 
+  // Abre o cierra el proyector (soporta multipantalla en Electron y nueva ventana en modo Web Online)
+  const toggleAbrirProyector = async (allowWindowed = false) => {
+    if (window.electronAPI?.openProjector) {
+      if (proyectorAbierto) {
+        await window.electronAPI.closeProjector?.();
+        return;
+      }
+      const res = await window.electronAPI.openProjector({
+        displayId: selectedDisplayId || null,
+        allowWindowed,
+      });
+      if (res && res.noExternal && !allowWindowed) {
+        // Si no hay HDMI conectado, abre en ventana previa automáticamente para pruebas/uso en 1 pantalla
+        const resWin = await window.electronAPI.openProjector({ displayId: null, allowWindowed: true });
+        if (resWin && resWin.error) mostrarAviso(resWin.error);
+        else mostrarAviso('Sin monitor HDMI detectado: proyector abierto en ventana previa (F11 para pantalla completa).');
+      } else if (res && res.error) {
+        mostrarAviso(res.error);
+      }
+    } else {
+      // Modo navegador Online: abre #/projector sincronizado vía BroadcastChannel
+      const url = `${window.location.origin}${window.location.pathname}#/projector`;
+      window.open(url, 'vision-iclvd-projector', 'width=1280,height=720');
+      mostrarAviso('Proyector web abierto en nueva ventana (sincronizado en vivo).');
+    }
+  };
+
   return (
-    <div className="w-screen h-screen overflow-hidden flex bg-[#0d0e12] text-zinc-100 font-sans select-none relative border border-white/15">
+    <div className="w-screen h-screen overflow-hidden flex bg-[#070a0f] text-zinc-100 font-sans select-none relative border border-white/[0.06]">
       
-      {/* ============ SIDEBAR DE NAVEGACIÓN ============ */}
-      <nav className="w-20 bg-[#15171e] border-r border-zinc-800/80 flex flex-col items-center py-6 gap-6">
-        <div className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-lg shadow-blue-500/20 mb-4 overflow-hidden">
+      {/* ============ SIDEBAR DE NAVEGACIÓN (Minimalista Obsidian + Esmeralda) ============ */}
+      <nav className="w-20 bg-[#0b0f17] border-r border-white/[0.06] flex flex-col items-center py-5 gap-4 shrink-0">
+        <div className="w-11 h-11 rounded-2xl flex items-center justify-center shadow-lg shadow-emerald-500/15 ring-1 ring-white/10 mb-3 overflow-hidden bg-white/[0.03]">
           <img src="./icon.png" alt="Vision ICLVD" className="w-full h-full object-contain" />
         </div>
         
-        <button onClick={() => setActiveTab('canciones')} 
-          className={`p-4 rounded-2xl transition-all ${activeTab === 'canciones' ? 'bg-blue-600 text-white' : 'text-zinc-500 hover:bg-zinc-800'}`}>
-          <Music size={24} />
+        <button onClick={() => setActiveTab('canciones')} title="Canciones e Himnarios"
+          className={`p-3.5 rounded-2xl transition-all ${activeTab === 'canciones' ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40 shadow-[0_0_20px_rgba(16,185,129,0.18)]' : 'text-zinc-500 hover:bg-white/[0.05] hover:text-zinc-200'}`}>
+          <Music size={22} />
         </button>
         
-        <button onClick={() => setActiveTab('biblias')} 
-          className={`p-4 rounded-2xl transition-all ${activeTab === 'biblias' ? 'bg-blue-600 text-white' : 'text-zinc-500 hover:bg-zinc-800'}`}>
-          <BookOpen size={24} />
+        <button onClick={() => setActiveTab('biblias')} title="Biblia (Español / Bilingüe)"
+          className={`p-3.5 rounded-2xl transition-all ${activeTab === 'biblias' ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40 shadow-[0_0_20px_rgba(16,185,129,0.18)]' : 'text-zinc-500 hover:bg-white/[0.05] hover:text-zinc-200'}`}>
+          <BookOpen size={22} />
         </button>
 
-        <button onClick={() => setActiveTab('images')} 
-          className={`p-4 rounded-2xl transition-all ${activeTab === 'images' ? 'bg-blue-600 text-white' : 'text-zinc-500 hover:bg-zinc-800'}`}>
-          <Image size={24} />
+        <button onClick={() => setActiveTab('images')} title="Media y Fondos"
+          className={`p-3.5 rounded-2xl transition-all ${activeTab === 'images' ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40 shadow-[0_0_20px_rgba(16,185,129,0.18)]' : 'text-zinc-500 hover:bg-white/[0.05] hover:text-zinc-200'}`}>
+          <Image size={22} />
         </button>
 
-        <button onClick={() => setActiveTab('mensajes')} 
-          className={`p-4 rounded-2xl transition-all ${activeTab === 'mensajes' ? 'bg-blue-600 text-white' : 'text-zinc-500 hover:bg-zinc-800'}`}>
-          <FileText size={24} />
+        <button onClick={() => setActiveTab('mensajes')} title="Mensajes (Base FTS5)"
+          className={`p-3.5 rounded-2xl transition-all ${activeTab === 'mensajes' ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40 shadow-[0_0_20px_rgba(16,185,129,0.18)]' : 'text-zinc-500 hover:bg-white/[0.05] hover:text-zinc-200'}`}>
+          <FileText size={22} />
         </button>
 
         <button onClick={() => setActiveTab('alertas')} title="Alertas y Notas"
-          className={`p-4 rounded-2xl transition-all ${activeTab === 'alertas' ? 'bg-blue-600 text-white' : 'text-zinc-500 hover:bg-zinc-800'}`}>
-          <Megaphone size={24} />
+          className={`p-3.5 rounded-2xl transition-all ${activeTab === 'alertas' ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40 shadow-[0_0_20px_rgba(16,185,129,0.18)]' : 'text-zinc-500 hover:bg-white/[0.05] hover:text-zinc-200'}`}>
+          <Megaphone size={22} />
         </button>
 
-        <div className="mt-auto flex flex-col gap-4 pb-4">
-          <button onClick={toggleBlackout} className={`p-4 rounded-2xl transition-all ${isBlackout ? 'bg-red-600 text-white' : 'bg-zinc-800 text-zinc-400'}`}>
-            <MonitorOff size={24} />
+        <div className="mt-auto flex flex-col gap-3 pb-3">
+          <button onClick={toggleBlackout} title="Blackout (B)" className={`p-3.5 rounded-2xl transition-all ${isBlackout ? 'bg-red-600/90 text-white shadow-lg shadow-red-600/25' : 'bg-white/[0.04] text-zinc-400 hover:bg-white/[0.08] hover:text-white'}`}>
+            <MonitorOff size={22} />
           </button>
-          <button onClick={() => setShowSettings(!showSettings)} className="p-4 rounded-2xl bg-zinc-800 text-zinc-400 hover:text-white">
-            <Settings size={24} />
+          <button onClick={() => setShowSettings(!showSettings)} title="Estilos y Configuración" className={`p-3.5 rounded-2xl transition-all ${showSettings ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40' : 'bg-white/[0.04] text-zinc-400 hover:bg-white/[0.08] hover:text-white'}`}>
+            <Settings size={22} />
           </button>
         </div>
       </nav>
 
+      <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+      {/* Banner global de actualización (visible en todas las pestañas cuando hay nueva versión) */}
+      {(updateDisponible || updateListo || updateProgreso !== null) && (
+        <div className="bg-emerald-500/15 border-b border-emerald-500/35 px-5 py-2 flex items-center gap-3 text-xs shrink-0">
+          {updateListo ? (
+            <>
+              <span className="text-emerald-200 font-semibold">Actualización descargada. Lista para instalar cuando termines el servicio.</span>
+              <button onClick={() => window.electronAPI?.installUpdate?.()} className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition shadow">Reiniciar e instalar</button>
+            </>
+          ) : updateProgreso !== null ? (
+            <>
+              <span className="text-emerald-200 font-semibold">Descargando actualización… {Math.round(updateProgreso.percent || 0)}%</span>
+              <div className="flex-1 max-w-xs h-1.5 rounded-full bg-white/10 overflow-hidden">
+                <div className="h-full bg-emerald-400 transition-all" style={{ width: `${updateProgreso.percent || 0}%` }} />
+              </div>
+            </>
+          ) : (
+            <>
+              <span className="text-emerald-200 font-semibold">Nueva versión disponible {updateDisponible?.version ? `(v${updateDisponible.version})` : ''}</span>
+              <button onClick={() => window.electronAPI?.downloadUpdate?.()} className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition shadow">Actualizar ahora</button>
+              <button onClick={() => setUpdateDisponible(null)} className="ml-auto text-zinc-400 hover:text-white text-[11px]">Más tarde</button>
+            </>
+          )}
+        </div>
+      )}
+
       {activeTab === 'mensajes' ? (
-        <div className="flex-1 flex overflow-hidden">
+        <div className="flex-1 flex overflow-hidden min-h-0">
           <MensajesView listWidth={mensajesListWidth} onListSplitterDown={onMensajesListResize} />
-          <div onMouseDown={onMensajesPanelResize} className="w-1.5 shrink-0 cursor-col-resize bg-zinc-800/60 hover:bg-blue-500/60 transition-colors" title="Arrastrar para ajustar" />
-          <aside style={{ width: mensajesPanelWidth }} className="bg-zinc-900 border-l border-zinc-800 flex flex-col p-6 gap-6 overflow-y-auto custom-scrollbar shrink-0">
-            <PanelServicio onActivarItem={activarItemListaCulto} />
+          <div onMouseDown={onMensajesPanelResize} className="w-1.5 shrink-0 cursor-col-resize bg-white/[0.05] hover:bg-emerald-500/60 transition-colors" title="Arrastrar para ajustar" />
+          <aside style={{ width: mensajesPanelWidth }} className="bg-[#0b0f17] border-l border-white/[0.06] flex flex-col p-5 gap-5 overflow-y-auto custom-scrollbar shrink-0">
+            <PanelServicio
+              cancionSeleccionada={cancionSeleccionada}
+              onActivarItem={activarItemListaCulto}
+              proyectorAbierto={proyectorAbierto}
+              onToggleProyector={() => toggleAbrirProyector(false)}
+            />
           </aside>
         </div>
       ) : (
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 flex flex-col overflow-hidden min-h-0">
         
         {/* BARRA SUPERIOR UNIFICADA */}
-        <header className="bg-zinc-900/50 backdrop-blur-md border-b border-zinc-800 flex items-center px-6 py-3 gap-3">
+        <header className="bg-[#0b0f17]/85 backdrop-blur-xl border-b border-white/[0.06] flex items-center px-5 py-2.5 gap-3">
+          {activeTab === 'canciones' && (
+            <div className="flex-1 flex flex-col max-w-xl">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" size={17} />
+                <input
+                  type="text"
+                  placeholder="Buscar alabanza por título, letra o número..."
+                  className="w-full h-9 bg-white/[0.04] border border-white/[0.08] rounded-lg pl-10 pr-10 text-sm text-zinc-100 placeholder-zinc-500 outline-none focus:border-emerald-500/60 transition-all"
+                  value={searchCanciones}
+                  onChange={(e) => setSearchCanciones(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Escape') setSearchCanciones(''); }}
+                />
+                {searchCanciones && (
+                  <button onClick={() => setSearchCanciones('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white"><X size={16} /></button>
+                )}
+              </div>
+            </div>
+          )}
           {activeTab === 'biblias' && (
             <div className="flex-1 flex flex-col max-w-xl">
               <div className="relative">
@@ -1597,7 +1806,7 @@ function Operador() {
                 <input 
                   type="text" 
                   placeholder="Buscar en la Biblia..."
-                  className="w-full h-9 bg-zinc-900/60 border border-zinc-800 rounded-lg pl-10 pr-10 text-sm outline-none focus:border-blue-500 transition-all"
+                  className="w-full h-9 bg-white/[0.04] border border-white/[0.08] rounded-lg pl-10 pr-10 text-sm outline-none focus:border-emerald-500/60 transition-all"
                   value={searchBiblia}
                   onChange={(e) => setSearchBiblia(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Escape') setSearchBiblia(''); }}
@@ -1615,7 +1824,7 @@ function Operador() {
                 <input 
                   type="text" 
                   placeholder="Filtrar imágenes por nombre..."
-                  className="w-full h-9 bg-zinc-900/60 border border-zinc-800 rounded-lg pl-10 pr-10 text-sm outline-none focus:border-blue-500 transition-all"
+                  className="w-full h-9 bg-white/[0.04] border border-white/[0.08] rounded-lg pl-10 pr-10 text-sm outline-none focus:border-emerald-500/60 transition-all"
                   value={imageSearchTerm}
                   onChange={(e) => setImageSearchTerm(e.target.value)}
                 />
@@ -1629,114 +1838,85 @@ function Operador() {
             {activeTab === 'images' && (
               <button
                 onClick={importImages}
-                className="inline-flex items-center gap-2 px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-blue-500/20"
+                className="inline-flex items-center gap-2 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-emerald-600/20"
               >
                 <Plus size={14} /> Subir Archivos
               </button>
             )}
+            {displays.length > 1 && (
+              <select
+                value={selectedDisplayId}
+                onChange={(e) => setSelectedDisplayId(e.target.value)}
+                onClick={cargarMonitores}
+                title="Seleccionar pantalla destino del proyector"
+                className="h-8 bg-white/[0.04] border border-white/[0.08] rounded-lg px-2 text-xs text-zinc-300 outline-none focus:border-emerald-500/60 max-w-[165px]"
+              >
+                {displays.map((d) => (
+                  <option key={d.id} value={d.id} className="bg-zinc-900">
+                    {d.isPrimary ? 'Principal' : d.label} ({d.width}x{d.height})
+                  </option>
+                ))}
+              </select>
+            )}
             <button
-              onClick={async () => {
-                if (proyectorAbierto) {
-                  await window.electronAPI?.closeProjector?.();
-                } else {
-                  const res = await window.electronAPI?.openProjector?.();
-                  if (res && res.error) mostrarAviso(res.error);
-                }
-              }}
-              title={proyectorAbierto ? 'Apagar la segunda pantalla' : 'Encender el proyector en el monitor externo'}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition ${proyectorAbierto ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300' : 'bg-zinc-800/60 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-700'}`}
+              onClick={() => toggleAbrirProyector(false)}
+              title={proyectorAbierto ? 'Apagar la segunda pantalla' : 'Encender el proyector'}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition ${proyectorAbierto ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.2)]' : 'bg-white/[0.04] border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08]'}`}
             >
               <Monitor size={14} /> {proyectorAbierto ? 'Proyector ON' : 'Proyector'}
             </button>
             <button
               onClick={() => setShowSettings(!showSettings)}
-              title="Personalizar estilos"
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition ${showSettings ? 'bg-blue-600/20 border-blue-500/40 text-blue-300' : 'bg-zinc-800/60 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-700'}`}
+              title="Personalizar estilos y ambiente"
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition ${showSettings ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' : 'bg-white/[0.04] border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08]'}`}
             >
               <Sliders size={14} /> Estilos
             </button>
             <Reloj />
             <button
               onClick={toggleText}
-              title={showText ? 'Ocultar texto' : 'Mostrar texto'}
-              className={`p-2 rounded-lg border transition ${!showText ? 'bg-blue-600/20 border-blue-500/40 text-blue-300' : 'bg-zinc-800/60 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-700'}`}
+              title={showText ? 'Ocultar texto (C)' : 'Mostrar texto (C)'}
+              className={`p-2 rounded-lg border transition ${!showText ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' : 'bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-white hover:bg-white/[0.08]'}`}
             >
               <EyeOff size={16} />
             </button>
             <button
               onClick={toggleBlackout}
-              title="Blackout"
-              className={`p-2 rounded-lg border transition ${isBlackout ? 'bg-red-600/20 border-red-500/40 text-red-400' : 'bg-zinc-800/60 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-700'}`}
+              title="Blackout (B)"
+              className={`p-2 rounded-lg border transition ${isBlackout ? 'bg-red-500/20 border-red-500/40 text-red-400' : 'bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-white hover:bg-white/[0.08]'}`}
             >
               <Moon size={16} />
             </button>
-            <div className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${isBlackout ? 'bg-red-500/20 text-red-500' : 'bg-green-500/20 text-green-500'}`}>
+            <div className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${isBlackout ? 'bg-red-500/20 text-red-400 border border-red-500/30' : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'}`}>
               {isBlackout ? 'Blackout' : 'En Vivo'}
             </div>
           </div>
         </header>
-
-        {(updateDisponible || updateListo || updateProgreso !== null) && (
-          <div className="bg-blue-600/15 border-b border-blue-500/30 px-6 py-2 flex items-center gap-3 text-xs">
-            {updateListo ? (
-              <>
-                <span className="text-emerald-300 font-semibold">Actualización descargada. Lista para instalar.</span>
-                <button onClick={() => window.electronAPI?.installUpdate?.()} className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition">Reiniciar e instalar</button>
-              </>
-            ) : updateProgreso !== null ? (
-              <>
-                <span className="text-blue-200 font-semibold">Descargando actualización… {Math.round(updateProgreso.percent || 0)}%</span>
-                <div className="flex-1 max-w-xs h-1.5 rounded-full bg-zinc-800 overflow-hidden">
-                  <div className="h-full bg-blue-500 transition-all" style={{ width: `${updateProgreso.percent || 0}%` }} />
-                </div>
-              </>
-            ) : (
-              <>
-                <span className="text-blue-200 font-semibold">Nueva versión disponible {updateDisponible?.version ? `(v${updateDisponible.version})` : ''}</span>
-                <button onClick={() => window.electronAPI?.downloadUpdate?.()} className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold transition">Actualizar ahora</button>
-              </>
-            )}
-          </div>
-        )}
 
         <main className="flex-1 flex overflow-hidden">
           
           {/* COLUMNA 1: EXPLORADOR DE LIBRERÍA */}
             {activeTab === 'canciones' && (
             <>
-            <aside className="w-80 min-w-[290px] max-w-[340px] flex-shrink-0 flex flex-col border-r border-zinc-800 bg-zinc-900/30 z-10 relative">
-              <div className="p-4 border-b border-zinc-800 flex items-center justify-between">
-                <h3 className="text-xs font-bold text-zinc-500 uppercase tracking-widest">Canciones</h3>
-                <span className="text-[10px] bg-zinc-800 px-2 py-0.5 rounded text-zinc-400">{filteredList.items?.length || 0}</span>
+            <aside className="w-80 min-w-[290px] max-w-[340px] flex-shrink-0 flex flex-col border-r border-white/[0.06] bg-[#0a0e15] z-10 relative">
+              <div className="px-4 py-3 border-b border-white/[0.06] flex items-center justify-between">
+                <h3 className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest">Alabanzas</h3>
+                <span className="text-[10px] bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full text-emerald-300 font-semibold">{filteredList.items?.length || 0}</span>
               </div>
 
-              {/* BARRA DE HERRAMIENTAS DE FILTRO */}
-              <div className="p-3 border-b border-zinc-800 space-y-2">
-                <div className="h-9 w-full bg-zinc-900/60 border border-zinc-800 rounded-lg focus-within:border-blue-500 flex items-center px-3 gap-2 transition-colors">
-                  <Search className="text-zinc-500 shrink-0" size={15} />
-                  <input
-                    type="text"
-                    placeholder="Buscar por título o texto..."
-                    className="bg-transparent text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none flex-1"
-                    value={searchCanciones}
-                    onChange={(e) => setSearchCanciones(e.target.value)}
-                  />
-                  {searchCanciones && (
-                    <button onClick={() => setSearchCanciones('')} className="text-zinc-500 hover:text-white shrink-0"><X size={15} /></button>
-                  )}
-                </div>
-
+              {/* BARRA DE HERRAMIENTAS DE FILTRO (compacta, sin buscador duplicado) */}
+              <div className="p-2.5 border-b border-white/[0.06] space-y-2">
                 {/* Himnario + acciones de gestión */}
                 <div className="flex gap-1.5 items-center">
-                  <select value={selectedSongbook} onChange={e => setSelectedSongbook(e.target.value)} title="Himnario" className="flex-1 min-w-0 h-8 text-xs rounded-lg bg-zinc-900/80 border border-zinc-800 px-2 outline-none focus:border-blue-500 transition">
-                    <option value="Todas">Todas</option>
-                    <option value="Local">Local</option>
-                    {(songbooks || []).map(b => <option key={b.name} value={b.name}>{b.name}</option>)}
+                  <select value={selectedSongbook} onChange={e => setSelectedSongbook(e.target.value)} title="Himnario" className="flex-1 min-w-0 h-8 text-xs rounded-lg bg-white/[0.04] border border-white/[0.08] px-2 text-zinc-200 outline-none focus:border-emerald-500/60 transition">
+                    <option value="Todas" className="bg-zinc-900">Todas</option>
+                    <option value="Local" className="bg-zinc-900">Local</option>
+                    {(songbooks || []).map(b => <option key={b.name} value={b.name} className="bg-zinc-900">{b.name}</option>)}
                   </select>
-                  <button onClick={crearHimnario} className="h-8 px-2 inline-flex items-center gap-1 rounded-lg bg-zinc-800/70 border border-zinc-700 text-xs text-zinc-300 hover:text-white hover:bg-zinc-700 transition shrink-0" title="Nuevo himnario">
+                  <button onClick={crearHimnario} className="h-8 px-2 inline-flex items-center gap-1 rounded-lg bg-white/[0.05] border border-white/[0.08] text-xs text-zinc-300 hover:text-white hover:bg-white/[0.1] transition shrink-0" title="Nuevo himnario">
                     <Plus size={13} /> Himnario
                   </button>
-                  <button onClick={() => eliminarHimnario(selectedSongbook)} disabled={selectedSongbook === 'Todas' || selectedSongbook === 'Local' || (songbooks || []).some(b => b.name === selectedSongbook && b.esNativo)} className="h-8 w-8 inline-flex items-center justify-center rounded-lg bg-zinc-800/70 border border-zinc-800 text-zinc-400 hover:text-red-400 hover:border-red-500/40 transition shrink-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-zinc-400 disabled:hover:border-zinc-800" title={(songbooks || []).some(b => b.name === selectedSongbook && b.esNativo) ? 'Himnario nativo (no se puede eliminar)' : 'Eliminar himnario'}>
+                  <button onClick={() => eliminarHimnario(selectedSongbook)} disabled={selectedSongbook === 'Todas' || selectedSongbook === 'Local' || (songbooks || []).some(b => b.name === selectedSongbook && b.esNativo)} className="h-8 w-8 inline-flex items-center justify-center rounded-lg bg-white/[0.05] border border-white/[0.08] text-zinc-400 hover:text-red-400 hover:border-red-500/40 transition shrink-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-zinc-400 disabled:hover:border-white/[0.08]" title={(songbooks || []).some(b => b.name === selectedSongbook && b.esNativo) ? 'Himnario nativo (no se puede eliminar)' : 'Eliminar himnario'}>
                     <Trash2 size={14} />
                   </button>
                 </div>
@@ -1998,28 +2178,55 @@ function Operador() {
                   </div>
                   {activeTab === 'biblias' && (
                     <div className="flex flex-wrap gap-2 items-center">
-                      <div className="text-[10px] uppercase tracking-[0.3em] text-zinc-500">Testamento:</div>
-                      <div className="text-[10px] px-2 py-1 rounded-full bg-zinc-800 text-zinc-300">
+                      <div className="text-[10px] uppercase tracking-[0.25em] text-zinc-500">Testamento:</div>
+                      <div className="text-[10px] px-2 py-1 rounded-full bg-white/[0.06] text-zinc-300">
                         {ntBooks.has(selectedBook) ? 'Nuevo Testamento' : 'Antiguo Testamento'}
                       </div>
                       <select 
                         value={selectedChapter}
                         onChange={(e) => setSelectedChapter(Number(e.target.value))}
-                        className="bg-zinc-800 border border-zinc-700 rounded-lg text-xs p-1 outline-none"
+                        className="bg-white/[0.05] border border-white/[0.1] rounded-lg text-xs px-2 py-1 outline-none"
                       >
                         {bibliaData.find(b => b.book === selectedBook)?.chapters?.map(c => (
-                          <option key={c.chapter} value={c.chapter}>Cap. {c.chapter}</option>
+                          <option key={c.chapter} value={c.chapter} className="bg-zinc-900">Cap. {c.chapter}</option>
                         )) || <option value="1">1</option>}
                       </select>
                       <select
                         value={selectedVerse}
                         onChange={(e) => setSelectedVerse(Number(e.target.value))}
-                        className="bg-zinc-800 border border-zinc-700 rounded-lg text-xs p-1 outline-none"
+                        className="bg-white/[0.05] border border-white/[0.1] rounded-lg text-xs px-2 py-1 outline-none"
                       >
                         {currentChapterVerses.map((_, idx) => (
-                          <option key={idx} value={idx + 1}>V. {idx + 1}</option>
+                          <option key={idx} value={idx + 1} className="bg-zinc-900">V. {idx + 1}</option>
                         ))}
                       </select>
+
+                      {/* Control Bilingüe Español arriba / Inglés abajo */}
+                      <button
+                        type="button"
+                        onClick={() => setEstado({ modoBilingue: !modoBilingue })}
+                        title="Proyectar Español arriba e Inglés (KJV) debajo en cada versículo"
+                        className={`ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition ${
+                          modoBilingue
+                            ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.18)]'
+                            : 'bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-white hover:bg-white/[0.08]'
+                        }`}
+                      >
+                        <Languages size={14} />
+                        {modoBilingue ? 'Bilingüe ES + EN ON' : 'Bilingüe ES + EN'}
+                      </button>
+
+                      {modoBilingue && (
+                        <button
+                          type="button"
+                          onClick={importarBibliaIngles}
+                          title={englishBibleReady ? 'Biblia en inglés cargada offline (clic para cambiar archivo JSON)' : 'Importar archivo JSON de Biblia en inglés (KJV/NIV/ESV) para uso 100% offline'}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08] text-[11px] text-zinc-300 transition"
+                        >
+                          <Upload size={12} />
+                          {englishBibleReady ? 'EN Offline ✓' : loadingEnglishChapter ? 'Cargando EN…' : 'Cargar EN JSON'}
+                        </button>
+                      )}
                     </div>
                   )}
                 </>
@@ -2094,8 +2301,16 @@ function Operador() {
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <h1 className="text-xl font-bold text-zinc-100 truncate">{cancionSeleccionada?.titulo || 'Selecciona una canción'}</h1>
-                      <p className="text-xs text-zinc-400 mt-1 truncate">{cancionSeleccionada?.autor || 'Autor desconocido'}{cancionSeleccionada?.tono ? ` · ${cancionSeleccionada.tono}` : ''}</p>
+                      <h1 className="text-xl font-bold text-zinc-100 truncate">
+                        {activeTab === 'canciones'
+                          ? (cancionSeleccionada?.titulo || 'Selecciona una canción')
+                          : `${selectedBook} ${selectedChapter}${modoBilingue ? ` · ${getEnglishBookName(selectedBook)} ${selectedChapter}` : ''}`}
+                      </h1>
+                      <p className="text-xs text-zinc-400 mt-1 truncate">
+                        {activeTab === 'canciones'
+                          ? `${cancionSeleccionada?.autor || 'Autor desconocido'}${cancionSeleccionada?.tono ? ` · ${cancionSeleccionada.tono}` : ''}`
+                          : (modoBilingue ? 'Proyección Bilingüe: Español arriba · English (KJV) debajo' : 'Reina-Valera 1960')}
+                      </p>
                     </div>
                     <div className="flex-shrink-0 flex gap-2">
                       {((activeTab === 'canciones' && cancionSeleccionada) || activeTab === 'biblias') && (
@@ -2120,19 +2335,23 @@ function Operador() {
                   {(activeTab === 'canciones' ? selectedSongStanzas : currentChapterVerses).length > 0 ? (
                     (activeTab === 'canciones' ? selectedSongStanzas : currentChapterVerses).map((item, index) => {
                       const isSelected = activeTab === 'canciones' ? texto === item : selectedVerse === index + 1;
-                      const isOnAir = activeTab === 'canciones' && isSelected;
+                      const isOnAir = (activeTab === 'canciones' && isSelected) || (activeTab === 'biblias' && texto === item);
+                      const englishVerseText =
+                        activeTab === 'biblias' && modoBilingue
+                          ? (englishChapterVerses[index] || getEnglishVerseSync(selectedBook, selectedChapter, index + 1))
+                          : '';
                       return (
                         <button
                           key={index}
                           onClick={() => {
                             if (activeTab === 'canciones') {
-                              enviarTexto(item, cancionSeleccionada?.titulo);
+                              enviarTexto(item, cancionSeleccionada?.titulo, { etiquetaSeccion: `Estrofa ${index + 1}` });
                             } else {
                               setSelectedVerse(index + 1);
-                              enviarTexto(item, `${selectedBook} ${selectedChapter}:${index + 1}`);
+                              proyectarVersiculo(selectedBook, selectedChapter, index + 1, item);
                             }
                           }}
-                          className={`relative w-full text-left p-4 rounded-xl border transition-all ${isOnAir ? 'border-emerald-500/80 bg-emerald-950/20 ring-1 ring-emerald-500/50' : isSelected ? 'border-blue-500/70 bg-blue-600/25 shadow-lg shadow-blue-500/5' : 'border-zinc-700/80 bg-zinc-800/40 hover:border-zinc-500 hover:bg-zinc-800/60'}`}
+                          className={`relative w-full text-left p-4 rounded-xl border transition-all ${isOnAir ? 'border-emerald-500/70 bg-emerald-950/25 ring-1 ring-emerald-500/40 shadow-[0_0_24px_rgba(16,185,129,0.08)]' : isSelected ? 'border-teal-500/50 bg-teal-950/20' : 'border-white/[0.07] bg-white/[0.025] hover:border-white/[0.16] hover:bg-white/[0.045]'}`}
                         >
                           {isOnAir && (
                             <span className="absolute top-2.5 right-2.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500 text-emerald-950 text-[9px] font-extrabold uppercase tracking-widest shadow">
@@ -2141,11 +2360,16 @@ function Operador() {
                             </span>
                           )}
                           <div className={`flex items-start gap-4 ${isOnAir ? 'pr-20' : ''}`}>
-                            <span className="min-w-[28px] text-xs font-bold text-zinc-400">{index + 1}</span>
-                            <div className="min-w-0">
-                              <p className="text-sm leading-relaxed text-zinc-200 whitespace-pre-wrap">{item}</p>
+                            <span className="min-w-[28px] text-xs font-bold text-emerald-400/70">{index + 1}</span>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm leading-relaxed text-zinc-100 whitespace-pre-wrap">{item}</p>
+                              {activeTab === 'biblias' && modoBilingue && (
+                                <p className="text-xs leading-relaxed text-teal-200/70 italic mt-2 pt-2 border-t border-white/[0.06] whitespace-pre-wrap">
+                                  {englishVerseText || (loadingEnglishChapter ? 'Cargando traducción en inglés…' : 'Traducción en inglés no disponible offline (importa JSON o conecta internet).')}
+                                </p>
+                              )}
                               {activeTab === 'canciones' && (
-                                <span className="text-[10px] uppercase tracking-[0.3em] text-zinc-500 mt-3 block">Estrofa {index + 1}</span>
+                                <span className="text-[10px] uppercase tracking-[0.28em] text-zinc-500 mt-2.5 block">Estrofa {index + 1}</span>
                               )}
                             </div>
                           </div>
@@ -2167,15 +2391,42 @@ function Operador() {
           </section>
 
           {/* COLUMNA 3: CONTROL Y PROYECCIÓN */}
-          <aside className="w-88 min-w-[320px] max-w-[360px] flex-shrink-0 flex flex-col border-l border-zinc-800 bg-[#15171e] p-4 gap-4 overflow-y-auto custom-scrollbar">
+          <aside className="w-88 min-w-[320px] max-w-[360px] flex-shrink-0 flex flex-col border-l border-white/[0.06] bg-[#0b0f17] p-4 gap-4 overflow-y-auto custom-scrollbar">
 
-            <PanelServicio cancionSeleccionada={cancionSeleccionada} onActivarItem={activarItemListaCulto} />
+            <PanelServicio
+              cancionSeleccionada={cancionSeleccionada}
+              onActivarItem={activarItemListaCulto}
+              proyectorAbierto={proyectorAbierto}
+              onToggleProyector={() => toggleAbrirProyector(false)}
+            />
 
           </aside>
 
         </main>
       </div>
       )}
+
+      {/* ASISTENTE DE AUDIO EN VIVO (ZOOM / PC / MICRÓFONO) — Discreto en la base */}
+      <LiveAudioAssistant
+        bibliaData={bibliaData}
+        modoBilingue={modoBilingue}
+        onProjectVerse={(esText, esRef, enText, enRef) => {
+          enviarTexto(esText, esRef, {
+            textoSecundario: enText || '',
+            tituloSecundario: enRef || '',
+            etiquetaSeccion: enText ? 'ES · EN' : 'BIBLIA',
+          });
+        }}
+        onProjectQuote={(quoteText, quoteTitle) => {
+          enviarTexto(quoteText, quoteTitle, { etiquetaSeccion: 'MENSAJE' });
+        }}
+        onAddToSetlist={(item) => {
+          agregarAListaCulto(item);
+          mostrarAviso(`Agregado a Lista de Culto: ${item.titulo}`);
+        }}
+        onNotify={mostrarAviso}
+      />
+      </div>
 
       {/* Panel inferior: Configuración (Estilos / Acerca de & Soporte) */}
       {showSettings && (
@@ -2203,7 +2454,59 @@ function Operador() {
           </div>
 
           {settingsTab === 'estilos' && (
-          <div className="p-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="p-4 space-y-4">
+            {/* Fila 1: Ambiente minimalista y transiciones */}
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pb-3 border-b border-white/[0.07]">
+              <div className="flex items-center gap-2 text-xs text-zinc-400">
+                <span className="font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+                  <Sparkles size={13} /> Ambiente
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {AMBIENT_PRESETS.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setEstado({ ambientePreset: p.id })}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs transition ${
+                        ambientePreset === p.id
+                          ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-200 font-semibold'
+                          : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white hover:bg-white/[0.07]'
+                      }`}
+                    >
+                      <span className="w-3 h-3 rounded-full border border-white/25 shrink-0" style={{ background: p.swatch }} />
+                      {p.nombre}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 text-xs text-zinc-400">
+                <span className="font-bold uppercase tracking-wider text-zinc-300">Transición</span>
+                <select
+                  value={transicion}
+                  onChange={(e) => setEstado({ transicion: e.target.value })}
+                  className="bg-zinc-800 border border-white/10 rounded-lg px-2 py-1 text-xs text-white outline-none"
+                >
+                  <option value="fade">Fundido suave</option>
+                  <option value="slide">Deslizar discreto</option>
+                  <option value="zoom">Zoom sutil</option>
+                  <option value="none">Instantánea</option>
+                </select>
+              </label>
+
+              <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={mostrarBarraInferior}
+                  onChange={(e) => setEstado({ mostrarBarraInferior: e.target.checked })}
+                  className="accent-emerald-500"
+                />
+                Barra inferior minimalista
+              </label>
+            </div>
+
+            {/* Fila 2: Tipografía, márgenes e iluminación */}
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           <label className="flex flex-col gap-1 text-xs text-zinc-400 uppercase tracking-wider">
             Fuente
             <select value={fuente} onChange={(e) => setEstado({ fuente: e.target.value })} className="bg-zinc-800 border border-zinc-700 rounded-lg p-1.5 text-xs text-white outline-none">
@@ -2212,19 +2515,19 @@ function Operador() {
           </label>
 
           <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
-            <input type="checkbox" checked={negrita} onChange={(e) => setEstado({ negrita: e.target.checked })} className="accent-blue-500" />
+            <input type="checkbox" checked={negrita} onChange={(e) => setEstado({ negrita: e.target.checked })} className="accent-emerald-500" />
             Negrita
           </label>
           <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
-            <input type="checkbox" checked={autoSize} onChange={(e) => setEstado({ autoSize: e.target.checked })} className="accent-blue-500" />
+            <input type="checkbox" checked={autoSize} onChange={(e) => setEstado({ autoSize: e.target.checked })} className="accent-emerald-500" />
             Tamaño Automático
           </label>
           <label className="flex flex-col gap-1 text-xs text-zinc-400 uppercase tracking-wider">
             Tamaño de Letra ({tamanoLetra || 80}px)
-            <input type="range" min={24} max={120} step={2} value={tamanoLetra || 80} disabled={autoSize} onChange={(e) => setEstado({ tamanoLetra: Number(e.target.value) })} className={`w-40 accent-blue-500 ${autoSize ? 'opacity-40 cursor-not-allowed' : ''}`} />
+            <input type="range" min={24} max={120} step={2} value={tamanoLetra || 80} disabled={autoSize} onChange={(e) => setEstado({ tamanoLetra: Number(e.target.value) })} className={`w-40 accent-emerald-500 ${autoSize ? 'opacity-40 cursor-not-allowed' : ''}`} />
           </label>
           <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
-            <input type="checkbox" checked={mayusculas} onChange={(e) => setEstado({ mayusculas: e.target.checked })} className="accent-blue-500" />
+            <input type="checkbox" checked={mayusculas} onChange={(e) => setEstado({ mayusculas: e.target.checked })} className="accent-emerald-500" />
             Siempre Mayúsculas
           </label>
 
@@ -2239,16 +2542,16 @@ function Operador() {
 
           <label className="flex flex-col gap-1 text-xs text-zinc-400 uppercase tracking-wider">
             Margen Superior ({paddingSuperior}vh)
-            <input type="range" min={2} max={20} value={paddingSuperior} onChange={(e) => setEstado({ paddingSuperior: Number(e.target.value) })} className="w-32 accent-blue-500" />
+            <input type="range" min={2} max={20} value={paddingSuperior} onChange={(e) => setEstado({ paddingSuperior: Number(e.target.value) })} className="w-32 accent-emerald-500" />
           </label>
           <label className="flex flex-col gap-1 text-xs text-zinc-400 uppercase tracking-wider">
             Margen Lateral ({paddingLateral}vw)
-            <input type="range" min={2} max={20} value={paddingLateral} onChange={(e) => setEstado({ paddingLateral: Number(e.target.value) })} className="w-32 accent-blue-500" />
+            <input type="range" min={2} max={20} value={paddingLateral} onChange={(e) => setEstado({ paddingLateral: Number(e.target.value) })} className="w-32 accent-emerald-500" />
           </label>
 
           <div className="flex items-center gap-3 text-xs text-zinc-400 uppercase tracking-wider">
             <span className="font-bold text-zinc-300">Contorno</span>
-            <input type="range" min={0} max={4} step={1} value={strokeWidth} onChange={(e) => setEstado({ strokeWidth: Number(e.target.value) })} className="w-24 accent-blue-500" />
+            <input type="range" min={0} max={4} step={1} value={strokeWidth} onChange={(e) => setEstado({ strokeWidth: Number(e.target.value) })} className="w-24 accent-emerald-500" />
             <span className="normal-case text-zinc-300 tabular-nums">{strokeWidth}px</span>
             <input type="color" value={strokeColor} onChange={(e) => setEstado({ strokeColor: e.target.value })} className="w-7 h-6 rounded cursor-pointer bg-zinc-800 border border-zinc-700" title="Color del contorno" />
           </div>
@@ -2256,16 +2559,17 @@ function Operador() {
           <div className="flex items-center gap-2 text-xs text-zinc-400 uppercase tracking-wider">
             <span className="font-bold text-zinc-300">Vertical</span>
             <div className="flex rounded-lg overflow-hidden border border-zinc-700">
-              <button type="button" onClick={() => setEstado({ alineacionVertical: 'top' })} className={`px-2.5 py-1.5 text-xs transition ${alineacionVertical === 'top' ? 'bg-blue-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Arriba</button>
-              <button type="button" onClick={() => setEstado({ alineacionVertical: 'center' })} className={`px-2.5 py-1.5 text-xs transition ${alineacionVertical === 'center' ? 'bg-blue-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Centro</button>
-              <button type="button" onClick={() => setEstado({ alineacionVertical: 'bottom' })} className={`px-2.5 py-1.5 text-xs transition ${alineacionVertical === 'bottom' ? 'bg-blue-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Abajo</button>
+              <button type="button" onClick={() => setEstado({ alineacionVertical: 'top' })} className={`px-2.5 py-1.5 text-xs transition ${alineacionVertical === 'top' ? 'bg-emerald-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Arriba</button>
+              <button type="button" onClick={() => setEstado({ alineacionVertical: 'center' })} className={`px-2.5 py-1.5 text-xs transition ${alineacionVertical === 'center' ? 'bg-emerald-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Centro</button>
+              <button type="button" onClick={() => setEstado({ alineacionVertical: 'bottom' })} className={`px-2.5 py-1.5 text-xs transition ${alineacionVertical === 'bottom' ? 'bg-emerald-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Abajo</button>
             </div>
           </div>
 
           <div className="flex items-center gap-3 text-xs text-zinc-400 uppercase tracking-wider">
             <span className="font-bold text-zinc-300">Iluminación</span>
-            <input type="range" min={0} max={100} value={iluminacion ?? 100} onChange={(e) => setEstado({ iluminacion: Number(e.target.value) })} className="w-40 accent-blue-500" />
+            <input type="range" min={0} max={100} value={iluminacion ?? 100} onChange={(e) => setEstado({ iluminacion: Number(e.target.value) })} className="w-40 accent-emerald-500" />
             <span className="normal-case text-zinc-300 tabular-nums">{iluminacion ?? 100}%</span>
+          </div>
           </div>
           </div>
           )}
@@ -2277,7 +2581,7 @@ function Operador() {
                 <div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 overflow-hidden"><img src="./icon.png" alt="Vision ICLVD" className="w-full h-full object-contain" /></div>
                 <div className="min-w-0">
                   <h3 className="text-base font-bold text-zinc-100">Vision ICLVD</h3>
-                  <p className="text-xs text-zinc-400">v1.0.0 · Software desarrollado para la proyección comunitaria y eclesiástica</p>
+                  <p className="text-xs text-zinc-400">v{versionApp || '1.1.0'} · Software profesional de proyección audiovisual offline &amp; online</p>
                 </div>
               </div>
             </div>
@@ -2438,8 +2742,13 @@ function Operador() {
   );
 }
 
-function PanelServicio({ cancionSeleccionada = null, onActivarItem = null }) {
-  const { texto, titulo, fondo, isBlackout, showText, toggleText, listaCulto, quitarDeListaCulto, moverItemListaCulto, vaciarListaCulto, reemplazarListaCulto, modoImagen, iluminacion, alertaEmergencia, velocidadCintillo } = useStore();
+function PanelServicio({ cancionSeleccionada = null, onActivarItem = null, proyectorAbierto = false, onToggleProyector = null }) {
+  const {
+    texto, titulo, textoSecundario, tituloSecundario, etiquetaSeccion, fondo,
+    ambientePreset, mostrarBarraInferior, isBlackout, showText, toggleText, mayusculas,
+    listaCulto, quitarDeListaCulto, moverItemListaCulto, vaciarListaCulto,
+    reemplazarListaCulto, modoImagen, iluminacion, alertaEmergencia, velocidadCintillo,
+  } = useStore();
 
   // Guarda la lista de culto como respaldo (archivo JSON)
   const guardarLista = async () => {
@@ -2458,23 +2767,69 @@ function PanelServicio({ cancionSeleccionada = null, onActivarItem = null }) {
     reemplazarListaCulto(res.data || []);
   };
 
+  const isCustomImage = typeof fondo === 'string' && fondo.includes('url(');
+  const useAmbient = !isCustomImage && ambientePreset && ambientePreset !== 'ninguno';
+  const combinedTitle =
+    titulo && tituloSecundario && tituloSecundario !== titulo
+      ? `${titulo} · ${tituloSecundario}`
+      : titulo;
+
   return (
     <>
-      {/* Previsualización Live */}
-      <div className="space-y-3">
+      {/* Vista previa en tiempo real (estilo escenario moderno) */}
+      <div className="space-y-2.5">
         <div className="flex items-center justify-between">
-          <h3 className="text-xs font-bold text-zinc-400 uppercase flex items-center gap-2"><Eye size={14}/> Previsualización</h3>
-          <button onClick={toggleText} className={`p-1.5 rounded-lg transition-colors ${showText ? 'text-blue-400 bg-blue-400/10' : 'text-zinc-500'}`}><Type size={16}/></button>
+          <h3 className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest flex items-center gap-2">
+            <span className={`w-2 h-2 rounded-full ${isBlackout ? 'bg-red-500' : 'bg-emerald-400 animate-pulse'}`} />
+            Vista previa en tiempo real
+          </h3>
+          <button
+            onClick={toggleText}
+            title={showText ? 'Ocultar texto' : 'Mostrar texto'}
+            className={`p-1.5 rounded-lg transition-colors ${showText ? 'text-emerald-400 bg-emerald-400/10' : 'text-zinc-500 hover:text-zinc-300'}`}
+          >
+            <Type size={15}/>
+          </button>
         </div>
-        <div className="aspect-video w-full bg-black border border-zinc-800 rounded-lg shadow-inner overflow-hidden relative flex flex-col justify-center items-center p-3 text-center">
-          <div className="absolute inset-0 flex flex-col justify-center items-center p-3 text-center preview-fondo" style={{ background: fondo, backgroundSize: modoImagen === 'cover' ? 'cover' : modoImagen === 'fill' ? '100% 100%' : 'contain' }}>
+
+        <div className="aspect-video w-full bg-black border border-white/[0.09] rounded-xl shadow-2xl overflow-hidden relative flex flex-col justify-center items-center p-3 text-center">
+          <div
+            className="absolute inset-0 flex flex-col justify-center items-center p-3 text-center preview-fondo"
+            style={{
+              background: useAmbient ? '#030507' : fondo,
+              backgroundSize: modoImagen === 'cover' ? 'cover' : modoImagen === 'fill' ? '100% 100%' : 'contain',
+            }}
+          >
+            {useAmbient && <AmbientBackground preset={ambientePreset} preview />}
             {!isBlackout && showText && (
-              <div className="animate-in fade-in zoom-in duration-300 w-full break-words">
-                {titulo && <div className="text-[10px] opacity-60 mb-1 uppercase tracking-widest text-white break-words">{titulo}</div>}
-                <div className="text-sm md:text-base leading-snug font-bold text-white drop-shadow break-words">{texto}</div>
+              <div className="relative z-10 w-full break-words px-2">
+                {combinedTitle && (
+                  <div className="text-[9px] opacity-65 mb-1 uppercase tracking-[0.2em] text-white break-words">
+                    {combinedTitle}
+                  </div>
+                )}
+                <div className={`text-xs md:text-sm leading-snug font-extrabold text-white drop-shadow break-words line-clamp-4 ${mayusculas ? 'uppercase' : ''}`}>
+                  {texto}
+                </div>
+                {textoSecundario && (
+                  <>
+                    <div className="w-8 h-px bg-emerald-300/40 mx-auto my-1.5" />
+                    <div className="text-[10px] leading-snug text-white/75 italic break-words line-clamp-3">
+                      {textoSecundario}
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>
+
+          {!isBlackout && mostrarBarraInferior && (
+            <div className="absolute bottom-1 left-2.5 right-2.5 z-10 flex items-center justify-between text-[7px] uppercase tracking-widest text-white/40 pointer-events-none">
+              <span className="truncate max-w-[40%]">{etiquetaSeccion || (textoSecundario ? 'ES · EN' : '')}</span>
+              <span className="truncate max-w-[45%]">{titulo}</span>
+            </div>
+          )}
+
           <div className="absolute inset-0 bg-black pointer-events-none" style={{ opacity: (100 - (iluminacion ?? 100)) / 100 }} />
           {alertaEmergencia?.visible && alertaEmergencia?.texto && (
             <div className="absolute bottom-1 left-1 right-1 z-20 overflow-hidden bg-amber-600/90 text-white rounded-md py-1">
@@ -2483,12 +2838,27 @@ function PanelServicio({ cancionSeleccionada = null, onActivarItem = null }) {
               </div>
             </div>
           )}
-          {isBlackout && <div className="absolute inset-0 bg-black flex items-center justify-center text-[10px] font-bold text-red-500 uppercase tracking-tighter">Pantalla a Negro</div>}
+          {isBlackout && <div className="absolute inset-0 z-20 bg-black flex items-center justify-center text-[10px] font-bold text-red-500 uppercase tracking-widest">Pantalla a Negro</div>}
         </div>
+
+        {/* Botón principal Proyectar (estilo esmeralda minimalista) */}
+        {onToggleProyector && (
+          <button
+            onClick={onToggleProyector}
+            className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold tracking-wide inline-flex items-center justify-center gap-2 transition border ${
+              proyectorAbierto
+                ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200 hover:bg-emerald-500/30 shadow-[0_0_20px_rgba(16,185,129,0.18)]'
+                : 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 border-emerald-400/30 text-white shadow-lg shadow-emerald-600/20'
+            }`}
+          >
+            <Monitor size={15} />
+            {proyectorAbierto ? 'Proyector Activo (Clic para apagar)' : 'Proyectar en Pantalla'}
+          </button>
+        )}
       </div>
 
       {/* Lista de Culto (Setlist dinámico) */}
-      <div className="bg-zinc-800/20 rounded-3xl p-5 border border-zinc-800 space-y-4">
+      <div className="bg-white/[0.025] rounded-2xl p-4 border border-white/[0.07] space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-xs font-bold text-zinc-200 uppercase flex items-center gap-2"><ListMusic size={14}/> Lista de Culto</h3>
           <div className="flex items-center gap-2">
@@ -2540,169 +2910,11 @@ function PanelServicio({ cancionSeleccionada = null, onActivarItem = null }) {
   );
 }
 
-function Proyector() {
-  const { texto, titulo, fondo, isBlackout, showText, fuente, negrita, autoSize, tamanoLetra, mayusculas, colorTexto, colorSombra, paddingSuperior, paddingLateral, strokeWidth, strokeColor, alineacionVertical, alertaEmergencia, iluminacion, modoImagen, mostrarPieFoto, pieFoto, velocidadCintillo } = useStore();
-  const containerRef = useRef(null);
-  const blockRef = useRef(null);
-  const textRef = useRef(null);
-  const wordMeasureRef = useRef(null);
-  const [fontSize, setFontSize] = useState(64);
-
-  // Escucha las actualizaciones enviadas por el operador vía Electron IPC
-  useEffect(() => {
-    const api = window.electronAPI;
-    if (!api || typeof api.onProjectorUpdate !== 'function') return;
-
-    const off = api.onProjectorUpdate((data) => {
-      if (data && typeof data === 'object') {
-        useStore.setState({
-          texto: data.texto,
-          titulo: data.titulo,
-          fondo: data.fondo,
-          isBlackout: data.isBlackout,
-          showText: data.showText,
-          fuente: data.fuente,
-          negrita: data.negrita,
-          autoSize: data.autoSize,
-          tamanoLetra: data.tamanoLetra,
-          mayusculas: data.mayusculas,
-          colorTexto: data.colorTexto,
-          colorSombra: data.colorSombra,
-          paddingSuperior: data.paddingSuperior,
-          paddingLateral: data.paddingLateral,
-          strokeWidth: data.strokeWidth,
-          strokeColor: data.strokeColor,
-          alineacionVertical: data.alineacionVertical,
-          alertaEmergencia: data.alertaEmergencia,
-          iluminacion: data.iluminacion,
-          modoImagen: data.modoImagen,
-          mostrarPieFoto: data.mostrarPieFoto,
-          pieFoto: data.pieFoto,
-          velocidadCintillo: data.velocidadCintillo,
-        });
-      }
-    });
-    return () => { if (off) off(); };
-  }, []);
-
-  // Auto-fit: escala la fuente para que el contenido nunca desborde el viewport
-  useLayoutEffect(() => {
-    if (!autoSize) return;
-    const container = containerRef.current;
-    const block = blockRef.current;
-    const el = textRef.current;
-    if (!container || !block || !el) return;
-
-    const fit = () => {
-      const maxW = container.clientWidth;
-      const maxH = container.clientHeight;
-      const palabras = String(texto || '').split(/\s+/).filter(Boolean);
-      let palabraMasLarga = '';
-      for (const p of palabras) if (p.length > palabraMasLarga.length) palabraMasLarga = p;
-      const padX = (paddingLateral / 100) * maxW;
-      const contentW = Math.max(200, maxW - 2 * padX);
-
-      const mide = (size) => {
-        el.style.fontSize = size + 'px';
-        // Verifica que la palabra más larga quepa entera (sin partirse)
-        if (wordMeasureRef.current && palabraMasLarga) {
-          wordMeasureRef.current.style.fontSize = size + 'px';
-          wordMeasureRef.current.textContent = palabraMasLarga;
-          if (wordMeasureRef.current.offsetWidth > contentW + 1) return false;
-        }
-        return block.scrollHeight <= maxH + 1 && block.scrollWidth <= maxW + 1;
-      };
-      // búsqueda binaria del mayor tamaño que cabe
-      let lo = 16;
-      let hi = 260;
-      let best = lo;
-      while (lo <= hi) {
-        const mid = (lo + hi) >> 1;
-        if (mide(mid)) { best = mid; lo = mid + 1; }
-        else { hi = mid - 1; }
-      }
-      setFontSize(best);
-    };
-
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(container);
-    window.addEventListener('resize', fit);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener('resize', fit);
-    };
-  }, [texto, titulo, showText, autoSize, paddingSuperior, paddingLateral, fuente, negrita]);
-
-  const fontSizePx = autoSize ? fontSize : (tamanoLetra || 80);
-  const alignItems = alineacionVertical === 'top' ? 'flex-start' : alineacionVertical === 'bottom' ? 'flex-end' : 'center';
-  const backgroundSize = modoImagen === 'cover' ? 'cover' : modoImagen === 'fill' ? '100% 100%' : 'contain';
-  return (
-    <>
-      {isBlackout ? (
-        <div className="h-screen w-screen bg-black" />
-      ) : (
-        <div
-          ref={containerRef}
-          onDoubleClick={() => window.electronAPI?.toggleProjectorFullscreen?.()}
-          className="relative h-screen w-screen overflow-hidden flex justify-center transition-all duration-700 proyector-fondo"
-          style={{ background: fondo, backgroundSize, color: colorTexto, alignItems }}
-        >
-          {/* Dimmer / atenuador de iluminación */}
-          <div className="absolute inset-0 bg-black pointer-events-none" style={{ opacity: (100 - (iluminacion ?? 100)) / 100 }} />
-          <div
-            ref={blockRef}
-            className="relative z-10 w-full text-center break-normal transition-opacity duration-300 ease-in-out"
-            style={{ opacity: showText ? 1 : 0, padding: `${paddingSuperior}vh ${paddingLateral}vw`, fontFamily: fuente, color: colorTexto }}
-          >
-            <span
-              ref={wordMeasureRef}
-              aria-hidden="true"
-              style={{ position: 'absolute', visibility: 'hidden', whiteSpace: 'nowrap', fontFamily: fuente, fontWeight: negrita ? 900 : 700, letterSpacing: '-0.025em' }}
-            />
-            {titulo && (
-              <h2 className={`text-[3.5vh] font-medium opacity-70 mb-[2vh] tracking-[0.2em] break-words ${mayusculas ? 'uppercase' : ''}`}>
-                {titulo}
-              </h2>
-            )}
-            <h1
-              ref={textRef}
-              style={{
-                fontSize: fontSizePx + 'px',
-                lineHeight: 1.15,
-                fontWeight: negrita ? 900 : 700,
-                textShadow: `0 4px 16px ${colorSombra}, 0 0 40px ${colorSombra}`,
-                WebkitTextStroke: strokeWidth > 0 ? `${strokeWidth}px ${strokeColor}` : undefined,
-              }}
-              className={`tracking-tight whitespace-normal break-words ${mayusculas ? 'uppercase' : ''}`}
-            >
-              {texto}
-            </h1>
-          </div>
-          {/* Pie de foto */}
-          {mostrarPieFoto && pieFoto && (
-            <div className="absolute bottom-6 left-0 right-0 z-10 text-center px-6">
-              <span className="inline-block bg-black/60 text-white/80 text-sm px-4 py-1.5 rounded-full">{pieFoto}</span>
-            </div>
-          )}
-        </div>
-      )}
-      {alertaEmergencia.visible && alertaEmergencia.texto && (
-        <div className="fixed bottom-4 left-6 right-6 z-50 overflow-hidden bg-amber-600/95 text-white rounded-xl shadow-2xl py-3">
-          <div className="ticker-marquee" style={{ animationDuration: `${velocidadCintillo ?? 25}s` }}>
-            <span className="text-2xl font-bold tracking-wide px-8">⚠️ AVISO: {alertaEmergencia.texto}</span>
-          </div>
-        </div>
-      )}
-    </>
-  );
-}
-
 export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Operador />} />
-      <Route path="/projector" element={<Proyector />} />
+      <Route path="/projector" element={<ProyectorView />} />
     </Routes>
   );
 }

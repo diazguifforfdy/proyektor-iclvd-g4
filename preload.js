@@ -38,12 +38,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // ---------- Abrir enlaces externos en el navegador (sin bloquear la app) ----------
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
 
-  // ---------- Abrir / reubicar la ventana del proyector (hot-plug HDMI) ----------
-  openProjector: () => ipcRenderer.invoke('projector-open'),
+  // ---------- Abrir / reubicar la ventana del proyector (hot-plug HDMI y multipantalla) ----------
+  listDisplays: () => ipcRenderer.invoke('displays:list'),
+  openProjector: (opts) => ipcRenderer.invoke('projector-open', opts),
   closeProjector: () => ipcRenderer.invoke('projector:close'),
   getProjectorStatus: () => ipcRenderer.invoke('projector:status'),
   toggleProjectorFullscreen: () => ipcRenderer.invoke('projector:toggle-fullscreen'),
   onProjectorState: (callback) => onUpdater('projector:state', callback),
+
+  // ---------- Biblia bilingüe (inglés offline) ----------
+  loadEnglishBible: () => ipcRenderer.invoke('bible/load-english'),
+  importEnglishBible: () => ipcRenderer.invoke('bible/import-english'),
+
+  // ---------- Asistente de audio (transcripción Whisper local/nube sin CORS) ----------
+  transcribeAudio: (payload) => ipcRenderer.invoke('audio/transcribe', payload),
 
   // ---------- Portabilidad: exportar/importar Lista de Culto y abrir carpeta de datos ----------
   saveSetlist: (data) => ipcRenderer.invoke('setlist/save', data),

@@ -4,59 +4,144 @@ import { create } from 'zustand';
 // La clave se mantiene como 'proyektor_setlist' por compatibilidad con datos
 // guardados por versiones anteriores de la aplicación.
 const SETLIST_KEY = 'proyektor_setlist';
+const PREFS_KEY = 'iclvd_projector_prefs_v1';
+
 const cargarSetlist = () => {
   if (typeof window === 'undefined') return [];
   try {
     const raw = window.localStorage.getItem(SETLIST_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
-  } catch (err) {
+  } catch {
     return [];
   }
 };
+
 const guardarSetlist = (lista) => {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(SETLIST_KEY, JSON.stringify(lista));
-  } catch (err) { /* almacenamiento no disponible */ }
+  } catch { /* almacenamiento no disponible */ }
 };
+
+const PERSISTED_PREF_KEYS = [
+  'fuente', 'negrita', 'autoSize', 'tamanoLetra', 'mayusculas',
+  'colorTexto', 'colorSombra', 'paddingSuperior', 'paddingLateral',
+  'strokeWidth', 'strokeColor', 'alineacionVertical', 'iluminacion',
+  'modoImagen', 'mostrarPieFoto', 'velocidadCintillo',
+  'modoBilingue', 'ambientePreset', 'transicion', 'mostrarBarraInferior',
+];
+
+const cargarPrefs = () => {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(PREFS_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+const guardarPrefs = (state) => {
+  if (typeof window === 'undefined') return;
+  try {
+    const out = {};
+    for (const k of PERSISTED_PREF_KEYS) {
+      if (state[k] !== undefined) out[k] = state[k];
+    }
+    window.localStorage.setItem(PREFS_KEY, JSON.stringify(out));
+  } catch { /* almacenamiento no disponible */ }
+};
+
+const savedPrefs = cargarPrefs();
+
+// Lista única y compartida de campos sincronizados entre Operador y Proyector (IPC + BroadcastChannel)
+export const PROJECTOR_SYNC_KEYS = [
+  'texto', 'titulo', 'textoSecundario', 'tituloSecundario', 'etiquetaSeccion',
+  'fondo', 'ambientePreset', 'transicion', 'mostrarBarraInferior', 'modoBilingue',
+  'isBlackout', 'showText', 'fuente', 'negrita', 'autoSize', 'tamanoLetra',
+  'mayusculas', 'colorTexto', 'colorSombra', 'paddingSuperior', 'paddingLateral',
+  'strokeWidth', 'strokeColor', 'alineacionVertical', 'alertaEmergencia',
+  'iluminacion', 'modoImagen', 'mostrarPieFoto', 'pieFoto', 'velocidadCintillo',
+];
+
+export function extractProjectorPayload(state) {
+  const payload = {};
+  for (const key of PROJECTOR_SYNC_KEYS) {
+    payload[key] = state[key];
+  }
+  return payload;
+}
 
 export const useStore = create((set) => ({
   texto: 'Dios te bendiga, eres Bienvenido',
   titulo: '',
-  fondo: 'linear-gradient(to bottom right, #000000, #1e293b)',
+  textoSecundario: '',
+  tituloSecundario: '',
+  etiquetaSeccion: '',
+  fondo: '#05090b',
   isBlackout: false,
   showText: true,
 
-  // Opciones de estilo de proyección (panel ⚙️)
-  fuente: 'Montserrat, sans-serif',
-  negrita: false,
-  autoSize: true,
-  tamanoLetra: 64,   // tamaño manual de fuente (px) cuando autoSize está desactivado
-  mayusculas: true,
-  colorTexto: '#ffffff',
-  colorSombra: '#000000',
-  paddingSuperior: 6,
-  paddingLateral: 6,
+  // Opciones de estilo de proyección (panel Estilos)
+  fuente: savedPrefs.fuente ?? 'Montserrat, sans-serif',
+  negrita: savedPrefs.negrita ?? true,
+  autoSize: savedPrefs.autoSize ?? true,
+  tamanoLetra: savedPrefs.tamanoLetra ?? 64,
+  mayusculas: savedPrefs.mayusculas ?? true,
+  colorTexto: savedPrefs.colorTexto ?? '#ffffff',
+  colorSombra: savedPrefs.colorSombra ?? '#000000',
+  paddingSuperior: savedPrefs.paddingSuperior ?? 7,
+  paddingLateral: savedPrefs.paddingLateral ?? 8,
 
   // Contorno de texto (stroke) y alineación vertical del proyector
-  strokeWidth: 0,
-  strokeColor: '#000000',
-  alineacionVertical: 'center',
+  strokeWidth: savedPrefs.strokeWidth ?? 0,
+  strokeColor: savedPrefs.strokeColor ?? '#000000',
+  alineacionVertical: savedPrefs.alineacionVertical ?? 'center',
+
+  // Nuevo: Modo bilingüe (ES arriba / EN abajo) y Diseño minimalista con ambiente
+  modoBilingue: savedPrefs.modoBilingue ?? false,
+  ambientePreset: savedPrefs.ambientePreset ?? 'aurora-esmeralda', // 'aurora-esmeralda' | 'noche-profunda' | 'ambar-calido' | 'azul-celestial' | 'vino-suave' | 'ninguno'
+  transicion: savedPrefs.transicion ?? 'fade', // 'fade' | 'slide' | 'zoom' | 'none'
+  mostrarBarraInferior: savedPrefs.mostrarBarraInferior ?? true,
 
   setEstado: (nuevoEstado) => {
     set((state) => {
       const actualizacion = typeof nuevoEstado === 'function' ? nuevoEstado(state) : nuevoEstado;
-      return { ...state, ...actualizacion };
+      const next = { ...state, ...actualizacion };
+      guardarPrefs(next);
+      return next;
     });
   },
 
-  enviarTexto: (texto, nuevoTitulo = '') => {
-    set({ texto, titulo: nuevoTitulo, showText: true, isBlackout: false });
+  enviarTexto: (texto, nuevoTitulo = '', opciones = {}) => {
+    const opts = opciones && typeof opciones === 'object' ? opciones : {};
+    set({
+      texto,
+      titulo: nuevoTitulo,
+      textoSecundario: opts.textoSecundario || '',
+      tituloSecundario: opts.tituloSecundario || '',
+      etiquetaSeccion: opts.etiquetaSeccion || '',
+      showText: true,
+      isBlackout: false,
+    });
   },
 
   setFondo: (fondo) => {
-    set({ fondo, isBlackout: false });
+    set((state) => {
+      // Si el usuario elige una imagen o color personalizado, desactiva el preset ambiental
+      // para que se vea limpio el fondo elegido (a menos que vuelva a activar un ambiente)
+      const isCustomImage = typeof fondo === 'string' && fondo.includes('url(');
+      const next = {
+        ...state,
+        fondo,
+        isBlackout: false,
+        ...(isCustomImage ? { ambientePreset: 'ninguno' } : {}),
+      };
+      if (isCustomImage) guardarPrefs(next);
+      return next;
+    });
   },
 
   toggleBlackout: () => set((state) => ({ isBlackout: !state.isBlackout })),
@@ -109,9 +194,9 @@ export const useStore = create((set) => ({
   })),
 
   // Iluminación (dimmer) y ajuste de imagen del proyector
-  iluminacion: 100,
-  modoImagen: 'cover',   // 'cover' | 'contain' | 'fill'
-  mostrarPieFoto: false,
+  iluminacion: savedPrefs.iluminacion ?? 100,
+  modoImagen: savedPrefs.modoImagen ?? 'cover',   // 'cover' | 'contain' | 'fill'
+  mostrarPieFoto: savedPrefs.mostrarPieFoto ?? false,
   pieFoto: '',
-  velocidadCintillo: 25,
+  velocidadCintillo: savedPrefs.velocidadCintillo ?? 25,
 }));

@@ -1,10 +1,69 @@
 @import "tailwindcss";
 
-/* Fuentes y estilos base */
+/* Fuentes y estilos base — Estética Obsidian + Esmeralda Minimalista */
 :root {
   font-family: 'Segoe UI', 'Montserrat', 'Inter', system-ui, sans-serif;
-  background-color: #020617;
-  color: white;
+  background-color: #070a0f;
+  color: #f4f7fa;
+}
+
+/* Ondas de ambiente GPU discretas (sin video, 60fps ultra-ligeras) */
+@keyframes ambientDrift1 {
+  0%   { transform: translate3d(-4%, -2%, 0) scale(1) rotate(0deg); }
+  50%  { transform: translate3d(5%, 3%, 0) scale(1.08) rotate(4deg); }
+  100% { transform: translate3d(-4%, -2%, 0) scale(1) rotate(0deg); }
+}
+
+@keyframes ambientDrift2 {
+  0%   { transform: translate3d(4%, 3%, 0) scale(1.05) rotate(0deg); }
+  50%  { transform: translate3d(-5%, -3%, 0) scale(0.96) rotate(-5deg); }
+  100% { transform: translate3d(4%, 3%, 0) scale(1.05) rotate(0deg); }
+}
+
+.ambient-wave-1 {
+  will-change: transform;
+  animation: ambientDrift1 22s ease-in-out infinite;
+}
+
+.ambient-wave-2 {
+  will-change: transform;
+  animation: ambientDrift2 28s ease-in-out infinite;
+}
+
+/* Transiciones discretas de diapositiva en el proyector */
+@keyframes projFade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes projSlideUp {
+  from { opacity: 0; transform: translate3d(0, 14px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes projZoomSubtle {
+  from { opacity: 0; transform: scale(0.975); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+.proj-enter-fade {
+  animation: projFade 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.proj-enter-slide {
+  animation: projSlideUp 0.46s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.proj-enter-zoom {
+  animation: projZoomSubtle 0.46s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Fondo del proyector y la previsualización: imagen única, centrada y sin mosaico */

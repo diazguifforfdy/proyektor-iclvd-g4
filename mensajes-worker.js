@@ -59,6 +59,27 @@ function openDb() {
   return openPromise;
 }
 
+// Sanitiza un término de usuario para consultas SQLite FTS5.
+// Evita errores de sintaxis con signos (-, :, ", *, (, )) o palabras reservadas (AND, OR, NOT, NEAR).
+function sanitizarConsultaFTS5(termino) {
+  const limpio = String(termino || '')
+    .replace(/["*^():;{}[\]\\/|+~`!@#$%&=?<>.,¿¡—–-]+/g, ' ')
+    .trim();
+  if (!limpio) return '';
+  const tokens = limpio
+    .split(/\s+/)
+    .filter((tok) => tok.length >= 2)
+    .slice(0, 12);
+  if (!tokens.length) return '';
+  // Entrecomilla cada palabra y permite coincidencia por prefijo para palabras >= 3 letras
+  return tokens
+    .map((tok) => {
+      const escaped = tok.replace(/"/g, '""');
+      return tok.length >= 3 ? `"${escaped}"*` : `"${escaped}"`;
+    })
+    .join(' ');
+}
+
 function handle(op, payload) {
   if (op === 'buscar') {
     const t = String(payload || '').trim();
@@ -71,10 +92,20 @@ function handle(op, payload) {
     );
 
     // 2) Coincidencias por CONTENIDO (FTS5): saltan al párrafo exacto
-    const parrafos = db.selectObjects(
-      "SELECT pf.titulo, pf.fecha, pf.codigo, pf.mensaje_id, pf.numero, snippet(parrafos_fts, 0, '[[', ']]', '...', 20) AS snippet, m.fuente AS fuente, 'parrafo' AS tipo FROM parrafos_fts AS pf LEFT JOIN mensajes AS m ON m.id = pf.mensaje_id WHERE parrafos_fts MATCH ? LIMIT 20",
-      t
-    );
+    const ftsQuery = sanitizarConsultaFTS5(t);
+    let parrafos = [];
+    if (ftsQuery) {
+      try {
+        parrafos = db.selectObjects(
+          "SELECT pf.titulo, pf.fecha, pf.codigo, pf.mensaje_id, pf.numero, snippet(parrafos_fts, 0, '[[', ']]', '...', 20) AS snippet, m.fuente AS fuente, 'parrafo' AS tipo FROM parrafos_fts AS pf LEFT JOIN mensajes AS m ON m.id = pf.mensaje_id WHERE parrafos_fts MATCH ? LIMIT 20",
+          ftsQuery
+        );
+      } catch (ftsErr) {
+        // Fallback seguro si el término aún causa problema en FTS5
+        console.warn('[mensajes-worker] FTS5 fallback:', ftsErr.message || ftsErr);
+        parrafos = [];
+      }
+    }
 
     return titulos.concat(parrafos);
   }
