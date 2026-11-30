@@ -3,7 +3,7 @@ import {
   Type, Monitor, ListMusic, ChevronUp, ChevronDown, Trash2, Maximize2, Wifi, Clock,
 } from 'lucide-react';
 import { useStore } from '../../store';
-import AmbientBackground from '../AmbientBackground';
+import BackgroundMediaLayer from '../BackgroundMediaLayer';
 import { tipoLabelLista, tipoBadgeClassLista } from '../../utils/songUtils';
 import { stripChords } from '../../utils/chords';
 
@@ -50,8 +50,6 @@ export default function PanelServicio({
   const textoLimpio = useMemo(() => stripChords(texto || ''), [texto]);
   const textoSecLimpio = useMemo(() => stripChords(textoSecundario || ''), [textoSecundario]);
 
-  const isCustomImage = typeof fondo === 'string' && fondo.includes('url(');
-  const useAmbient = !isCustomImage && ambientePreset && ambientePreset !== 'ninguno';
   const combinedTitle =
     titulo && tituloSecundario && tituloSecundario !== titulo
       ? `${titulo} · ${tituloSecundario}`
@@ -105,14 +103,13 @@ export default function PanelServicio({
         </div>
 
         <div className="aspect-video w-full bg-black border border-white/[0.09] rounded-xl shadow-2xl overflow-hidden relative flex flex-col justify-center items-center p-3 text-center">
-          <div
-            className="absolute inset-0 flex flex-col justify-center items-center p-3 preview-fondo"
-            style={{
-              background: useAmbient ? '#030507' : fondo,
-              backgroundSize: modoImagen === 'cover' ? 'cover' : modoImagen === 'fill' ? '100% 100%' : 'contain',
-            }}
-          >
-            {useAmbient && <AmbientBackground preset={ambientePreset} preview />}
+          <div className="absolute inset-0 flex flex-col justify-center items-center p-3">
+            <BackgroundMediaLayer
+              fondo={fondo}
+              ambientePreset={ambientePreset}
+              modoImagen={modoImagen}
+              preview
+            />
             {mostrarGuiasSeguras && (
               <div className="absolute inset-0 z-20 pointer-events-none">
                 <div className="absolute border border-dashed border-amber-400/50" style={{ inset: '5%' }} />

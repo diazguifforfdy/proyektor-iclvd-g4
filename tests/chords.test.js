@@ -6,6 +6,9 @@ import {
   transposeText,
   parseChordLine,
   shortSectionCode,
+  isChordOnlyLine,
+  convertTwoLineChordsToChordPro,
+  getDiatonicChordsForKey,
 } from '../src/utils/chords';
 
 describe('Utilidades de Acordes (ChordPro + Transpositor)', () => {
@@ -43,5 +46,25 @@ describe('Utilidades de Acordes (ChordPro + Transpositor)', () => {
     expect(shortSectionCode('CORO', 1)).toBe('C');
     expect(shortSectionCode('PRE-CORO', 2)).toBe('PC');
     expect(shortSectionCode('PUENTE', 3)).toBe('B');
+  });
+
+  it('convierte acordes pegados en 2 líneas al formato ChordPro automáticamente', () => {
+    expect(isChordOnlyLine('G       C        D/F#')).toBe(true);
+    expect(isChordOnlyLine('Santo, Santo, Santo')).toBe(false);
+    expect(isChordOnlyLine('CORO:')).toBe(false);
+
+    const twoLine = 'G      C      D\nSanto, Santo, Señor';
+    const converted = convertTwoLineChordsToChordPro(twoLine);
+    expect(converted).toBe('[G]Santo, [C]Santo, [D]Señor');
+    expect(stripChords(converted)).toBe('Santo, Santo, Señor');
+  });
+
+  it('devuelve acordes diatónicos coherentes para una tonalidad dada', () => {
+    const gChords = getDiatonicChordsForKey('G', 'en');
+    expect(gChords).toContain('G');
+    expect(gChords).toContain('C');
+    expect(gChords).toContain('D');
+    expect(gChords).toContain('Em');
+    expect(gChords).toContain('D/F#');
   });
 });

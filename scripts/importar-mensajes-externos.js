@@ -1,165 +1,165 @@
-// Importa mensajes en español desde el catálogo web de DOVE
-// (https://tabernaculozoe.org/dove) e inserta los NUEVOS en data/mensajes.db.
+// Importa mensajes en español faltantes desde el catálogo público de DOVE
+// (https://tabernaculozoe.org/dove), los fusiona con data/mensajes.json
+// (alcanzando ~1,390+ sermones) y opcionalmente reconstruye data/mensajes.db.
 //
-// Fuente de datos:
-//   - POST controller/list_by_date.php  -> lista de mensajes (MessageId, Title, Date, ...)
-//   - POST controller/show_message.php?id=X -> párrafos (Number, Content) + Lugar/Origen
+// 100% Node puro (sin better-sqlite3), multiplataforma y con descarga concurrente segura.
 //
 // Uso:
-//   node scripts/importar-mensajes-externos.js            # importa todos los nuevos
-//   node scripts/importar-mensajes-externos.js --limit=5  # solo los 5 primeros nuevos
+//   node scripts/importar-mensajes-externos.js              # descarga todos los faltantes y fusiona en data/mensajes.json
+//   node scripts/importar-mensajes-externos.js --build-db   # además reconstruye data/mensajes.db
+//   node scripts/importar-mensajes-externos.js --limit=20   # prueba con los primeros 20 faltantes
 
+const fs = require('fs');
 const path = require('path');
-const https = require('https');
-const Database = require('better-sqlite3');
+const { execFileSync } = require('child_process');
 
 const BASE = 'https://tabernaculozoe.org/dove';
 const LIST_URL = `${BASE}/controller/list_by_date.php`;
 const SHOW_URL = `${BASE}/controller/show_message.php`;
-const DB_PATH = path.join(__dirname, '..', 'data', 'mensajes.db');
+const DATA_DIR = path.join(__dirname, '..', 'data');
+const JSON_PATH = path.join(DATA_DIR, 'mensajes.json');
 
-const arg = process.argv.find((a) => a.startsWith('--limit='));
-const LIMIT = arg ? Number(arg.split('=')[1]) : Infinity;
+const limitArg = process.argv.find((a) => a.startsWith('--limit='));
+const LIMIT = limitArg ? Number(limitArg.split('=')[1]) : Infinity;
+const BUILD_DB = process.argv.includes('--build-db');
+const CONCURRENCY = 10;
 
-function httpPost(url, data) {
-  return new Promise((resolve, reject) => {
-    const body = new URLSearchParams(data || {}).toString();
-    const req = https.request(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'Content-Length': Buffer.byteLength(body),
-        'User-Agent': 'proyector-iclvd/1.0',
-      },
-    }, (res) => {
-      let chunks = '';
-      res.on('data', (c) => { chunks += c; });
-      res.on('end', () => resolve(chunks));
-    });
-    req.on('error', reject);
-    req.write(body);
-    req.end();
-  });
+async function postForm(url, data = {}, retries = 3) {
+  const body = new URLSearchParams(data).toString();
+  for (let attempt = 1; attempt <= retries; attempt += 1) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15000);
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'User-Agent': 'Vision-ICLVD/1.3',
+        },
+        body,
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const text = await resp.text();
+      return JSON.parse(String(text || '').replace(/^\uFEFF/, ''));
+    } catch (err) {
+      if (attempt === retries) throw err;
+      await new Promise((r) => setTimeout(r, 400 * attempt));
+    }
+  }
 }
 
-function parseJson(raw) {
-  return JSON.parse(String(raw || '').replace(/^\uFEFF/, ''));
-}
-
-// "47-0412" -> { anio: 1947, fecha: "1947-04-12" }
+// "47-0412" o "47-0412M" -> { anio: 1947, fecha: "1947-04-12" }
 function codigoToFecha(codigo) {
-  const m = String(codigo || '').match(/^(\d{2})-(\d{2})(\d{2})$/);
+  const m = String(codigo || '').match(/^(\d{2})-(\d{2})(\d{2})/);
   if (!m) return { anio: null, fecha: null };
   const anio = (Number(m[1]) < 30 ? 2000 : 1900) + Number(m[1]);
   return { anio, fecha: `${anio}-${m[2]}-${m[3]}` };
 }
 
-function sleep(ms) {
-  return new Promise((r) => setTimeout(r, ms));
-}
-
 async function main() {
-  if (!require('fs').existsSync(DB_PATH)) {
-    console.error('No se encontró', DB_PATH, '- ejecuta primero "npm run crear-db".');
-    process.exit(1);
+  const t0 = Date.now();
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+
+  let existing = [];
+  if (fs.existsSync(JSON_PATH)) {
+    try {
+      existing = JSON.parse(fs.readFileSync(JSON_PATH, 'utf8'));
+      if (!Array.isArray(existing)) existing = [];
+    } catch {
+      existing = [];
+    }
   }
 
-  const db = new Database(DB_PATH);
-  db.pragma('foreign_keys = ON');
-
-  const insertMensaje = db.prepare(
-    'INSERT INTO mensajes (codigo, parte, titulo, anio, fecha, lugar, fuente) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  const existingCodes = new Set(
+    existing.map((m) => String(m.codigo || '').trim().toUpperCase()).filter(Boolean)
   );
-  const insertParrafo = db.prepare('INSERT INTO parrafos (mensaje_id, numero, texto) VALUES (?, ?, ?)');
-  const insertFts = db.prepare(
-    'INSERT INTO parrafos_fts (texto, titulo, fecha, codigo, numero, mensaje_id) VALUES (?, ?, ?, ?, ?, ?)'
-  );
-  const existeCodigo = db.prepare('SELECT id FROM mensajes WHERE codigo = ?');
+  console.log(`[dove-sync] Mensajes locales actuales: ${existing.length} (${existingCodes.size} códigos únicos)`);
 
-  console.log('Descargando catálogo desde DOVE...');
-  const listRaw = await httpPost(LIST_URL);
-  const list = parseJson(listRaw);
-  const resultado = Array.isArray(list.resultado) ? list.resultado : [];
+  console.log('[dove-sync] Consultando catálogo de DOVE...');
+  const list = await postForm(LIST_URL);
+  const resultado = Array.isArray(list?.resultado) ? list.resultado : [];
 
-  // Deduplicar por código (Date)
-  const catalogo = new Map();
+  const toFetch = [];
+  const seenDove = new Set();
   for (const m of resultado) {
     const codigo = String(m.Date || '').trim();
-    if (codigo && !catalogo.has(codigo)) catalogo.set(codigo, m);
+    const norm = codigo.toUpperCase();
+    if (!codigo || seenDove.has(norm) || existingCodes.has(norm)) continue;
+    seenDove.add(norm);
+    toFetch.push({ codigo, meta: m });
+    if (toFetch.length >= LIMIT) break;
   }
-  console.log('Mensajes únicos en el catálogo:', catalogo.size);
 
-  let importados = 0;
-  let omitidos = 0;
+  console.log(`[dove-sync] Catálogo DOVE: ${resultado.length} | Nuevos por descargar: ${toFetch.length}`);
+
+  if (toFetch.length === 0) {
+    console.log('[dove-sync] El catálogo ya está completo.');
+    if (BUILD_DB) {
+      execFileSync(process.execPath, [path.join(__dirname, 'crear-db-mensajes.js')], { stdio: 'inherit' });
+    }
+    return;
+  }
+
+  const nuevos = [];
+  let done = 0;
   let fallidos = 0;
-  const pendientes = [];
+  let cursor = 0;
 
-  for (const [codigo, m] of catalogo) {
-    // INSERT OR IGNORE: omitir si el código ya existe
-    if (existeCodigo.get(codigo)) {
-      omitidos++;
-      continue;
-    }
-    if (importados >= LIMIT) break;
+  async function worker() {
+    while (cursor < toFetch.length) {
+      const idx = cursor++;
+      const { codigo, meta } = toFetch[idx];
+      try {
+        const show = await postForm(SHOW_URL, { id: meta.MessageId });
+        const rows = Array.isArray(show?.resultado) ? show.resultado : [];
+        const parrafos = rows
+          .map((r) => String(r.Content || '').replace(/\s+/g, ' ').trim())
+          .filter(Boolean);
 
-    try {
-      const showRaw = await httpPost(SHOW_URL, { id: m.MessageId });
-      const show = parseJson(showRaw);
-      const rows = Array.isArray(show.resultado) ? show.resultado : [];
-
-      const parrafos = rows
-        .map((r) => String(r.Content || '').trim())
-        .filter(Boolean);
-
-      if (parrafos.length === 0) {
-        omitidos++;
-        continue;
+        if (parrafos.length > 0) {
+          const { anio, fecha } = codigoToFecha(codigo);
+          const titulo = String(rows[0].Title || meta.Title || '').trim();
+          const lugar = String(rows[0].Lugar || meta.Place || '').trim();
+          const fuente = String(rows[0].Origen || rows[0].Origin || meta.Origin || 'DOVE').trim() || 'DOVE';
+          nuevos.push({
+            codigo,
+            parte: null,
+            titulo,
+            anio,
+            fecha,
+            lugar,
+            fuente,
+            parrafos,
+          });
+        }
+      } catch (err) {
+        fallidos += 1;
       }
-
-      const { anio, fecha } = codigoToFecha(codigo);
-      const titulo = String(rows[0].Title || m.Title || '').trim();
-      const lugar = String(rows[0].Lugar || m.Place || '').trim();
-      const fuente = String(rows[0].Origen || rows[0].Origin || m.Origin || '').trim();
-
-      pendientes.push({ codigo, titulo, anio, fecha, lugar, fuente, parrafos });
-      importados++;
-
-      if (importados % 10 === 0) {
-        console.log(`  descargados ${importados}... (${codigo} ${titulo} | fuente: ${fuente || '?'})`);
+      done += 1;
+      if (done % 50 === 0 || done === toFetch.length) {
+        console.log(`[dove-sync] Progreso: ${done}/${toFetch.length} (${nuevos.length} nuevos, ${fallidos} fallos)`);
       }
-      await sleep(120); // no saturar el servidor
-    } catch (err) {
-      console.warn(`  fallo en ${codigo}:`, err.message);
-      fallidos++;
     }
   }
 
-  // Inserción por lotes en una única transacción
-  const insertar = db.transaction((items) => {
-    for (const it of items) {
-      const r = insertMensaje.run(it.codigo, null, it.titulo, it.anio, it.fecha, it.lugar, it.fuente);
-      const id = Number(r.lastInsertRowid);
-      for (let i = 0; i < it.parrafos.length; i++) {
-        const numero = i + 1;
-        const texto = it.parrafos[i];
-        insertParrafo.run(id, numero, texto);
-        insertFts.run(texto, it.titulo, it.fecha, it.codigo, numero, id);
-      }
-    }
-  });
-  insertar(pendientes);
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, toFetch.length) }, () => worker()));
 
-  const totalEnDb = db.prepare('SELECT COUNT(1) AS c FROM mensajes').get().c;
-  db.close();
+  if (nuevos.length > 0) {
+    const merged = existing.concat(nuevos).sort((a, b) =>
+      String(a.fecha || a.codigo || '').localeCompare(String(b.fecha || b.codigo || ''))
+    );
+    fs.writeFileSync(JSON_PATH, JSON.stringify(merged), 'utf8');
+    console.log(`[dove-sync] Fusionados ${nuevos.length} sermones nuevos -> Total: ${merged.length} mensajes (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
+  }
 
-  console.log('\n=== RESUMEN ===');
-  console.log('Mensajes importados:', importados);
-  console.log('Mensajes omitidos (ya existían):', omitidos);
-  console.log('Fallos:', fallidos);
-  console.log('Total de mensajes en la base:', totalEnDb);
+  if (BUILD_DB) {
+    execFileSync(process.execPath, [path.join(__dirname, 'crear-db-mensajes.js')], { stdio: 'inherit' });
+  }
 }
 
 main().catch((err) => {
-  console.error('Error:', err);
+  console.error('[dove-sync] Error:', err?.message || err);
   process.exit(1);
 });

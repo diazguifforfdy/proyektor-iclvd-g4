@@ -1,28 +1,22 @@
-## ✨ Lo nuevo en Vision ICLVD v1.2.1
+## Vision ICLVD v1.3.0 — Catálogo +1.390 Mensajes, Multimedia Pro, Portal del Pastor y Resumen PDF
 
-### 🔔 Notificaciones automáticas de actualización con novedades
-- **Aviso automático sin buscar manualmente:** El programa revisa en segundo plano al iniciar, cada 15 minutos y al reconectarse a WiFi/Internet.
-- **Ventana informativa de cambios:** Cuando haya una nueva versión disponible, verás automáticamente qué mejoras incluye, qué nuevas funciones puedes usar y qué requisitos tiene antes de instalar.
-- **Notificación de escritorio en Windows** y descarga en 1 clic sin interrumpir el culto (puedes elegir *Más tarde* y reiniciar cuando termine el servicio).
+### Qué puedes hacer en esta versión
+- **Catálogo ampliado a 1.396 mensajes (~220.000 párrafos):** Integración completa de sermones en español con índice SQLite FTS5 compacto y búsqueda instantánea sin Internet.
+- **Barra superior unificada en todas las secciones:** Ahora Mensajes y Plan de Servicio mantienen siempre visibles Proyector, WiFi/Remoto, Ajustes, Resumen PDF, Reloj, Blackout y En Vivo.
+- **Multimedia reorganizada con Smart Blur, Videos en Bucle y Fondos Online:**
+  - Elimina botones duplicados y organiza vistas rápidas (Todos, Favoritos, Videos en Bucle, Fondos Sólidos y Explorar Fondos Online HD).
+  - Nuevo ajuste **Smart Blur Fill** y **Cubrir 16:9**: las fotos pequeñas o verticales cubren toda la pantalla sin dejar bordes negros.
+  - Soporte de **arrastrar y soltar (Drag & Drop)**, detector automático de resolución HD y botón **Fijar Fondo Predeterminado** para todo el culto.
+- **Editor visual amigable de Acordes ("Clic en Palabra"):** Coloca notas musicales haciendo clic sobre cualquier palabra sin usar la barra espaciadora, o pega canciones de 2 líneas y usa **Auto-combinar 2 líneas**.
+- **Pantalla Completa (Modo Atril) en Celular y Tablet:** Convierte cualquier tablet conectada por WiFi en un monitor de escenario a pantalla completa con letra gigante, acordes opcionales y bloqueo de suspensión (Wake Lock).
+- **Portal del Pastor por WiFi (`/pastor` con QR propio):** El pastor puede revisar los 1.396 mensajes y la Biblia desde su laptop o tablet y enviar versículos, párrafos o notas directo a la Lista de Culto en cabina.
+- **Resumen Automático del Culto en PDF y WhatsApp:** Registra automáticamente alabanzas, lecturas bíblicas, citas de mensajes y audio transcrito para descargar en **PDF A4** o copiar formateado para el grupo de WhatsApp.
 
-### 📖 Base de Datos de Mensajes integrada (654 sermones)
-- Se incluye directamente `mensajes.db` (654 mensajes y 124.593 párrafos con búsqueda rápida FTS5) dentro del instalador de Windows.
-- Nuevo botón **Cargar `.db`** y tarjeta de recuperación en la pestaña Mensajes por si necesitas importar o actualizar una base manualmente.
+### Correcciones clave
+- Corregido el problema de imágenes pequeñas que se proyectaban reducidas en el centro con marco negro.
+- Rediseñada la columna izquierda de Alabanzas en tarjetas amplias de 2 líneas para que los títulos nunca se aprieten ni se encimen en ninguna resolución.
 
-### 🖥️ Corrección de Pantalla y Modo Mini PiP
-- **Auto-Fit corregido:** El texto ya no se sobredimensiona ni se corta en la parte inferior en ventanas o monitores de cualquier tamaño.
-- **Modo Mini PiP (sin HDMI):** Si usas el software en 1 sola pantalla, el proyector se abre en una ventana compacta en la esquina inferior derecha sin tapar la consola del operador (doble clic o `F11` para pantalla completa).
-- **Ajustes avanzados de proyección:** Interlineado, tope máximo de auto-fit, desenfoque e intensidad de sombra, alineación horizontal/vertical, relación de aspecto (`Auto`, `16:9`, `4:3`) y guías de Área Segura (`5%` / `10%`).
-
-### 📱 Control Remoto WiFi para Celular y Tablet (Sin instalar apps)
-- Activa el servidor local desde el botón **Remoto** (barra superior) o en *Ajustes → Control Remoto & Atril WiFi*.
-- Escanea el **Código QR** desde cualquier celular o tablet en el mismo WiFi para pasar diapositivas, activar Blackout, ocultar texto o lanzar avisos con PIN de seguridad opcional.
-
-### 🎸 Atril de Músicos con Acordes y Plan de Servicio
-- **Acordes ChordPro:** Escribe acordes entre corchetes al editar una alabanza (ej. `[G]Dejé atrás lo que [C]fui`). El proyector principal oculta los acordes al público automáticamente, mientras los músicos los ven sobre cada sílaba con **Transpositor en vivo (`-1`/`+1`, `C D E` o `Do Re Mi`)**.
-- **Plan de Servicio / Cronograma:** Organiza el culto con hora de inicio, horarios calculados, responsables, notas y **Temporizador de Escenario** sincronizado al Atril móvil.
-
-### ℹ️ Ten en cuenta / Requisitos
-- **100% Offline:** Proyección, Biblia en español, Himnarios, Mensajes y Acordes funcionan sin conexión a Internet.
-- **Red WiFi local (sin internet requerido):** El Control Remoto móvil y el Atril de Músicos solo requieren que la PC y el celular/tablet estén conectados al mismo router WiFi.
-- **Requiere Internet:** Solo la búsqueda de actualizaciones automáticas, descarga de capítulos en inglés (si no importaste un JSON offline) y APIs externas de transcripción en la nube.
+### Qué funciona con y sin Internet
+- **100% sin Internet:** Proyección, Biblia RVR1960, Himnarios, los 1.396 Mensajes, fotos/videos locales y generación de Resumen PDF.
+- **Solo WiFi local (sin Internet):** Control Remoto, Atril Fullscreen en tablets y Portal del Pastor.
+- **Requiere Internet únicamente para:** Buscar nuevos fondos en línea (luego quedan guardados offline en tu PC) y comprobar actualizaciones automáticas.

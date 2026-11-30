@@ -1,26 +1,27 @@
 // Novedades integradas en la app ("Qué hay de nuevo") y parser seguro de Release Notes de GitHub.
 
 export const CURRENT_RELEASE_INFO = {
-  version: '1.2.1',
-  titulo: 'Vision ICLVD v1.2.1',
-  subtitulo: 'Notificaciones automáticas, Mensajes integrados, Control Remoto WiFi y Atril con Acordes',
+  version: '1.3.0',
+  titulo: 'Vision ICLVD v1.3.0',
+  subtitulo: '+1.390 Mensajes, Smart Blur 16:9, Acordes con 1 Clic, Pantalla Completa Remota, Portal del Pastor y Resumen PDF',
   puedesHacer: [
-    'Recibir avisos automáticos cuando haya una nueva versión, con el detalle exacto de las mejoras (sin tener que buscar manualmente).',
-    'Buscar y proyectar entre los 654 mensajes y 124.593 párrafos con búsqueda instantánea FTS5 ya integrada en el instalador.',
-    'Conectar celulares o tablets por WiFi local escaneando un Código QR para controlar diapositivas, Blackout y avisos sin instalar ninguna app.',
-    'Usar el Atril de Músicos con acordes ChordPro ([G], [Am7]) y transpositor en vivo (-1 / +1, C D E o Do Re Mi) mientras el público ve solo la letra limpia.',
-    'Armar el Plan de Servicio con horarios automáticos, responsables y Temporizador de Escenario sincronizado a los móviles.',
-    'Ajustar interlineado, desenfoque de sombra, relación de aspecto (16:9 / 4:3), guías de Área Segura y modo Mini PiP sin tapar tu panel.',
+    'Buscar en el catálogo ampliado de 1.396 mensajes y casi 220.000 párrafos con índice FTS5 compacto y ultra rápido.',
+    'Usar la barra superior unificada en TODAS las secciones (incluyendo Mensajes y Plan): Proyector, WiFi, Ajustes, Reloj, Blackout y Resumen PDF siempre a mano.',
+    'Proyectar cualquier imagen o video en bucle (.mp4, .webm, .mov) con ajuste Smart Blur Fill o Cubrir 16:9 (cero bordes negros en imágenes pequeñas o verticales), arrastrar y soltar archivos, fijar un fondo fijo para todo el culto y buscar fondos HD en línea con 1 clic.',
+    'Colocar acordes en tus alabanzas haciendo clic directamente sobre cualquier palabra (sin barras espaciadoras) o pegar acordes en 2 líneas y pulsar "Auto-combinar 2 líneas".',
+    'Abrir Pantalla Completa (Modo Atril / Monitor) en celulares y tablets con letra gigante, acordes opcionales y pantalla siempre encendida (Wake Lock).',
+    'Conectar al Pastor por WiFi en el nuevo Portal del Pastor (/pastor con QR propio) para revisar los 1.396 mensajes y la Biblia desde su laptop/tablet y agregar citas directamente a la Lista de Culto en cabina.',
+    'Generar automáticamente el Resumen del Culto (alabanzas, versículos, citas de mensajes y audio transcrito) y descargarlo en PDF o copiarlo formateado para WhatsApp.',
   ],
   correcciones: [
-    'Corregido el algoritmo Auto-Fit del proyector: el texto ya no se corta ni se sale por la parte inferior.',
-    'Corregida la ausencia de mensajes.db en instalaciones nuevas de Windows (ahora se genera y empaqueta automáticamente).',
-    'Búsqueda bíblica optimizada para evitar congelamientos al iniciar la aplicación.',
+    'Corregida la proyección de imágenes pequeñas que aparecían centradas con bordes negros (nuevo motor de capas multimedia con Cover 16:9 y Smart Blur).',
+    'Rediseñada la lista de alabanzas en tarjetas compactas de 2 líneas para que los títulos nunca se aprieten ni se encimen en ninguna pantalla.',
+    'Eliminados los botones duplicados en Multimedia y organizadas las vistas rápidas (Todos, Favoritos, Videos, Sólidos y Fondos Online).',
   ],
   tenEnCuenta: [
-    'Proyección, Biblia RVR1960, Himnarios y Mensajes funcionan 100% sin Internet.',
-    'El Control Remoto y el Atril de Músicos requieren únicamente que el celular/tablet y la PC estén en la misma red WiFi (no requieren Internet).',
-    'Las notificaciones de nuevas versiones solo requieren conexión a Internet para consultar GitHub Releases; nunca interrumpen ni reinician durante un culto.',
+    'Proyección, Biblia RVR1960, Himnarios y los 1.396 Mensajes funcionan 100% sin Internet.',
+    'Control Remoto, Pantalla Completa Atril y Portal del Pastor funcionan por WiFi local sin necesidad de Internet.',
+    'La búsqueda de Fondos Online y la comprobación de nuevas actualizaciones usan Internet cuando está disponible, y las imágenes descargadas quedan guardadas en tu PC para uso offline.',
   ],
 };
 

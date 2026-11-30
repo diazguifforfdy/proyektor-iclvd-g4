@@ -65,7 +65,7 @@ import {
   Layers, Eye, EyeOff, Moon, Zap, Volume2, Palette, BookOpen, Heart, 
   RotateCcw, Pencil, Trash2, Plus, X, ChevronRight, ListMusic, FileText, Sliders,
   ListPlus, ChevronUp, ChevronDown, Megaphone, ExternalLink, QrCode, Monitor, FolderOpen,
-  Languages, Upload, Sparkles, Calendar, Wifi
+  Languages, Upload, Sparkles, Calendar, Wifi, Star, Film, Globe, Pin
 } from 'lucide-react';
 import { buildSongsIndex } from './search';
 import { buildBibleIndex, suggestBible } from './searchBible';
@@ -80,6 +80,10 @@ import PanelServicio from './components/operator/PanelServicio';
 import SettingsDrawer from './components/operator/SettingsDrawer';
 import PlanServicioView from './components/operator/PlanServicioView';
 import UpdateModal from './components/operator/UpdateModal';
+import SongEditorModal from './components/operator/SongEditorModal';
+import OnlineMediaModal from './components/operator/OnlineMediaModal';
+import ResumenCultoModal from './components/operator/ResumenCultoModal';
+import { isVideoFilename, evaluateImageQuality } from './utils/mediaUtils';
 import {
   normalizarNombreHimnario,
   FONDOS_SOLIDOS,
@@ -255,7 +259,8 @@ const Reloj = React.memo(function Reloj() {
 function Operador() {
   const {
     texto, titulo, textoSecundario, textoConAcordes, tonoActual, etiquetaSeccion,
-    siguienteTexto, siguienteEtiqueta, fondo, enviarTexto, setFondo, toggleBlackout, toggleText,
+    siguienteTexto, siguienteEtiqueta, fondo, fondoPredeterminado, fijarFondoPredeterminado,
+    enviarTexto, setFondo, toggleBlackout, toggleText,
     isBlackout, showText, setEstado, fuente, negrita, autoSize, tamanoLetra, mayusculas,
     colorTexto, colorSombra, paddingSuperior, paddingLateral, strokeWidth, strokeColor,
     alineacionVertical, listaCulto, planServicio, stageTimer, setStageTimer,
@@ -263,7 +268,13 @@ function Operador() {
     moverItemListaCulto, vaciarListaCulto, alertaEmergencia, setAlertaEmergencia,
     iluminacion, modoImagen, mostrarPieFoto, pieFoto,
     modoBilingue, ambientePreset, transicion, mostrarBarraInferior, modoVentanaProyector,
+    favoritosMedia, toggleFavoritoMedia, agregarTranscripcionBitacora,
   } = useStore();
+
+  const [showOnlineMediaModal, setShowOnlineMediaModal] = useState(false);
+  const [showResumenModal, setShowResumenModal] = useState(false);
+  const [isDraggingMedia, setIsDraggingMedia] = useState(false);
+  const [mediaDims, setMediaDims] = useState({});
 
   // ═══════════════════════════════════════════════════════════════════════
   // EFECTO: SINCRONIZAR ESTADO DEL PROYECTOR (Electron IPC + BroadcastChannel Web)
@@ -582,50 +593,126 @@ function Operador() {
   };
 
   // Importa imágenes desde el disco vía Electron IPC y las asigna a la carpeta activa
+  const getTargetMediaFolder = () => {
+    if (
+      imageCategoryFilter &&
+      imageCategoryFilter !== 'Todas' &&
+      imageCategoryFilter !== '🎨 Fondos Sólidos' &&
+      imageCategoryFilter !== '⭐ Favoritos' &&
+      imageCategoryFilter !== '🎬 Videos'
+    ) {
+      return imageCategoryFilter;
+    }
+    return 'Papelería';
+  };
+
   const importImages = async () => {
     if (!window.electronAPI?.openImageDialog) return;
     try {
-      const result = await window.electronAPI.openImageDialog();
+      const carpeta = getTargetMediaFolder();
+      const result = await window.electronAPI.openImageDialog({ category: carpeta });
       if (!Array.isArray(result) || result.length === 0) return;
-      const carpeta = imageCategoryFilter && imageCategoryFilter !== 'Todas' && imageCategoryFilter !== '🎨 Fondos Sólidos'
-        ? imageCategoryFilter
-        : 'Papelería';
-      // Solo las entradas recién importadas reciben la carpeta activa
-      const prevFilenames = new Set((imagesList || []).map(p => p.filename));
-      const updated = result.map(img =>
+      const prevFilenames = new Set((imagesList || []).map((p) => p.filename));
+      const updated = result.map((img) =>
         prevFilenames.has(img.filename) ? img : { ...img, category: carpeta }
       );
       await window.electronAPI.updateImageMetadata?.(updated);
       setImagesList(updated);
-      const nuevos = updated.filter(img => !prevFilenames.has(img.filename));
-      if (nuevos.length > 0) setSelectedImage(nuevos[0]);
+      const nuevos = updated.filter((img) => !prevFilenames.has(img.filename));
+      if (nuevos.length > 0) {
+        setSelectedImage(nuevos[0]);
+        mostrarAviso(`${nuevos.length} archivo(s) multimedia importado(s) en «${carpeta}».`);
+      }
     } catch (err) {
-      console.error('Error importando imágenes:', err);
+      console.error('Error importando medios:', err);
     }
   };
 
-  // Construye la URL del protocolo seguro para una imagen
-  const imageUrl = (img) => (img ? `iclvd-img://local/${encodeURIComponent(img.filename)}` : '');
-
-  // Nombre limpio del archivo (sin el prefijo numérico de timestamp, ej. '1792949056_')
-  const cleanImageName = (filename) => {
-    const name = String(filename || '');
-    return name.replace(/^\d+[-_]\s*/, '') || name;
+  const handleDropMedia = async (e) => {
+    e.preventDefault();
+    setIsDraggingMedia(false);
+    if (!window.electronAPI?.importMediaPaths) return;
+    const files = Array.from(e.dataTransfer?.files || []);
+    const paths = files.map((f) => f.path).filter(Boolean);
+    if (!paths.length) return;
+    try {
+      const carpeta = getTargetMediaFolder();
+      const res = await window.electronAPI.importMediaPaths({ paths, category: carpeta });
+      if (res?.ok && Array.isArray(res.metadata)) {
+        setImagesList(res.metadata);
+        if (res.added?.length) {
+          setSelectedImage(res.added[0]);
+          mostrarAviso(`${res.added.length} archivo(s) importado(s) al soltar en «${carpeta}».`);
+        }
+      }
+    } catch (err) {
+      console.error('Error en Drag & Drop:', err);
+    }
   };
 
-  // Usa la imagen como fondo de la letra (con velo oscuro para legibilidad)
+  // Construye la URL del protocolo seguro para una imagen o video
+  const imageUrl = (img) => (img ? `iclvd-img://local/${encodeURIComponent(img.filename)}` : '');
+
+  // Nombre limpio del archivo (sin el prefijo numérico de timestamp)
+  const cleanImageName = (filename) => {
+    const name = String(filename || '');
+    return name.replace(/^\d+-[a-z0-9]{3}-/i, '').replace(/^\d+[-_]\s*/, '') || name;
+  };
+
+  // Registra dimensiones reales al cargar la miniatura para el filtro/detector de calidad
+  const recordMediaDim = (filename, w, h) => {
+    if (!filename || !w || !h) return;
+    setMediaDims((prev) => {
+      const cur = prev[filename];
+      if (cur && cur.w === w && cur.h === h) return prev;
+      return { ...prev, [filename]: { w, h } };
+    });
+  };
+
+  // Usa la imagen/video como fondo de la letra (optimiza automáticamente imágenes pequeñas/verticales con Smart Blur)
   const useImageAsBackground = (img) => {
     const url = imageUrl(img);
     if (!url) return;
-    setFondo(`linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.55)), url('${url}')`);
-    useStore.setState({ pieFoto: img.filename || '' });
+    const dims = mediaDims[img.filename] || { w: img.width || 0, h: img.height || 0 };
+    const qual = evaluateImageQuality(dims.w, dims.h);
+    const cssBg = `linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.55)), url('${url}')`;
+    setFondo(cssBg);
+    const patch = { pieFoto: img.filename || '' };
+    if (qual.needsSmartBlur && modoImagen === 'contain') {
+      patch.modoImagen = 'smart-blur';
+    }
+    setEstado(patch);
+    if (qual.needsSmartBlur) {
+      mostrarAviso(`${qual.warning} Ajuste optimizado automáticamente.`);
+    }
   };
 
-  // Proyecta solo la imagen: limpia el texto activo y restaura el brillo al 100%
+  // Proyecta solo la imagen/video: limpia el texto activo y restaura brillo al 100%
   const projectImageOnly = (img) => {
     const url = imageUrl(img);
     if (!url) return;
-    useStore.setState({ fondo: `url('${url}')`, texto: '', titulo: '', showText: false, isBlackout: false, iluminacion: 100, pieFoto: img.filename || '' });
+    const dims = mediaDims[img.filename] || { w: img.width || 0, h: img.height || 0 };
+    const qual = evaluateImageQuality(dims.w, dims.h);
+    useStore.setState({
+      fondo: `url('${url}')`,
+      ambientePreset: 'ninguno',
+      texto: '',
+      titulo: '',
+      showText: false,
+      isBlackout: false,
+      iluminacion: 100,
+      pieFoto: img.filename || '',
+      ...(qual.needsSmartBlur ? { modoImagen: 'smart-blur' } : {}),
+    });
+  };
+
+  // Fija un fondo como predeterminado para todo el culto
+  const pinImageAsDefaultBackground = (img) => {
+    const url = imageUrl(img);
+    if (!url) return;
+    const cssBg = `linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.55)), url('${url}')`;
+    fijarFondoPredeterminado(cssBg);
+    mostrarAviso(`Fondo fijo del culto actualizado: ${cleanImageName(img.filename)}`);
   };
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -1135,15 +1222,24 @@ function Operador() {
 
   const filteredImages = useMemo(() => {
     let items = imagesList || [];
-    if (imageCategoryFilter && imageCategoryFilter !== 'Todas') {
-      items = items.filter(img => img.category === imageCategoryFilter);
+    if (imageCategoryFilter === '⭐ Favoritos') {
+      const favSet = new Set(favoritosMedia || []);
+      items = items.filter((img) => favSet.has(img.filename));
+    } else if (imageCategoryFilter === '🎬 Videos') {
+      items = items.filter((img) => img.kind === 'video' || isVideoFilename(img.filename));
+    } else if (imageCategoryFilter && imageCategoryFilter !== 'Todas') {
+      items = items.filter((img) => img.category === imageCategoryFilter);
     }
     if (imageSearchTerm.trim()) {
       const term = normalizeText(imageSearchTerm);
-      items = items.filter(img => normalizeText(img.filename).includes(term) || normalizeText(img.category).includes(term));
+      items = items.filter(
+        (img) =>
+          normalizeText(img.filename).includes(term) ||
+          normalizeText(img.category).includes(term)
+      );
     }
     return items;
-  }, [imagesList, imageCategoryFilter, imageSearchTerm]);
+  }, [imagesList, imageCategoryFilter, imageSearchTerm, favoritosMedia]);
 
   const oldTestamentBooks = useMemo(() => bibliaData.filter(b => !ntBooks.has(b.book)), []);
   const newTestamentBooks = useMemo(() => bibliaData.filter(b => ntBooks.has(b.book)), []);
@@ -1505,23 +1601,27 @@ function Operador() {
       setShowForm(false);
       setActiveTab('canciones');
       proyectarEstrofa(item.data.cancion, 0);
-    } else if (item.tipo === 'biblia' && item.data) {
+    } else if (item.tipo === 'biblia' && (item.data || item.book)) {
+      const libro = item.data?.libro || item.book;
+      const cap = item.data?.capitulo || item.chapter || 1;
+      const ver = item.data?.versiculo || item.verse || 1;
+      const txt = item.data?.texto || item.texto || '';
       setActiveTab('biblias');
-      setSelectedBook(item.data.libro);
-      setSelectedChapter(item.data.capitulo);
-      setSelectedVerse(item.data.versiculo);
-      if (item.data.texto) {
-        proyectarVersiculo(item.data.libro, item.data.capitulo, item.data.versiculo, item.data.texto);
+      if (libro) setSelectedBook(libro);
+      setSelectedChapter(cap);
+      setSelectedVerse(ver);
+      if (txt) {
+        proyectarVersiculo(libro, cap, ver, txt);
       }
-    } else if (item.tipo === 'mensaje' && item.data?.texto) {
+    } else if (item.tipo === 'mensaje' && (item.data?.texto || item.texto)) {
       setActiveTab('mensajes');
-      enviarTexto(item.data.texto, item.data.tituloProyectado || item.titulo, { etiquetaSeccion: 'MENSAJE' });
+      enviarTexto(item.data?.texto || item.texto, item.data?.tituloProyectado || item.titulo, { etiquetaSeccion: 'MENSAJE' });
     } else if (item.tipo === 'evento') {
-      enviarTexto(item.titulo, item.responsable || planServicio?.nombreServicio || '', { etiquetaSeccion: 'SERVICIO' });
+      enviarTexto(item.texto || item.titulo, item.texto ? item.titulo : (item.responsable || planServicio?.nombreServicio || ''), { etiquetaSeccion: 'SERVICIO' });
     }
   };
 
-  // Handler de comandos recibidos desde Celular / Tablet (Control Remoto WiFi)
+  // Handler de comandos recibidos desde Celular / Tablet / Portal del Pastor (Control Remoto WiFi)
   const remoteCmdHandlerRef = useRef(null);
   remoteCmdHandlerRef.current = ({ action, payload } = {}) => {
     if (action === 'toggle-blackout') {
@@ -1539,6 +1639,34 @@ function Operador() {
         (payload?.id && listaCulto.find((it) => it.id === payload.id)) ||
         (typeof payload?.index === 'number' ? listaCulto[payload.index] : null);
       if (target) activarItemListaCulto(target);
+    } else if (action === 'add-to-setlist' && payload && typeof payload === 'object') {
+      agregarAListaCulto({
+        tipo: payload.tipo || 'evento',
+        titulo: String(payload.titulo || 'Nota del Pastor'),
+        subtitulo: String(payload.subtitulo || 'Agregado desde Portal del Pastor'),
+        responsable: String(payload.responsable || 'Pastor'),
+        notas: String(payload.notas || ''),
+        duracionMin: Number(payload.duracionMin) || (payload.tipo === 'mensaje' ? 35 : 5),
+        texto: payload.texto || '',
+        book: payload.book || '',
+        chapter: payload.chapter || null,
+        verse: payload.verse || null,
+        data: payload.texto
+          ? {
+              libro: payload.book,
+              capitulo: payload.chapter,
+              versiculo: payload.verse,
+              texto: payload.texto,
+              tituloProyectado: payload.titulo,
+            }
+          : undefined,
+      });
+      mostrarAviso(`📖 Pastor agregó a Lista de Culto: ${payload.titulo || 'Nuevo elemento'}`);
+    } else if (action === 'pastor-project' && payload?.texto) {
+      enviarTexto(String(payload.texto), String(payload.titulo || ''), {
+        etiquetaSeccion: String(payload.etiquetaSeccion || 'PASTOR'),
+      });
+      mostrarAviso(`📖 Proyectado desde Portal del Pastor: ${payload.titulo || ''}`);
     } else if (action === 'select-slide' && typeof payload?.index === 'number') {
       if (activeTab === 'biblias' && currentChapterVerses[payload.index]) {
         const vNum = payload.index + 1;
@@ -1696,36 +1824,11 @@ function Operador() {
         </div>
       )}
 
-      {activeTab === 'mensajes' ? (
-        <div className="flex-1 flex overflow-hidden min-h-0">
-          <MensajesView listWidth={mensajesListWidth} onListSplitterDown={onMensajesListResize} />
-          <div onMouseDown={onMensajesPanelResize} className="w-1.5 shrink-0 cursor-col-resize bg-white/[0.05] hover:bg-emerald-500/60 transition-colors" title="Arrastrar para ajustar" />
-          <aside style={{ width: mensajesPanelWidth }} className="bg-[#0b0f17] border-l border-white/[0.06] flex flex-col p-5 gap-5 overflow-y-auto custom-scrollbar shrink-0">
-            <PanelServicio
-              onActivarItem={activarItemListaCulto}
-              proyectorAbierto={proyectorAbierto}
-              onToggleProyector={() => toggleAbrirProyector(false)}
-              remoteActive={remoteStatus.running}
-              remoteClientsCount={(remoteStatus.clients || []).length}
-              onOpenRemoteSettings={abrirAjustesRemoto}
-              onOpenPlanTab={() => setActiveTab('plan')}
-            />
-          </aside>
-        </div>
-      ) : activeTab === 'plan' ? (
-        <PlanServicioView
-          cancionSeleccionada={cancionSeleccionada}
-          onActivarItem={activarItemListaCulto}
-          onOpenRemoteSettings={abrirAjustesRemoto}
-          remoteActive={remoteStatus.running}
-        />
-      ) : (
       <div className="flex-1 flex flex-col overflow-hidden min-h-0">
-        
-        {/* BARRA SUPERIOR UNIFICADA */}
-        <header className="bg-[#0b0f17]/85 backdrop-blur-xl border-b border-white/[0.06] flex items-center px-5 py-2.5 gap-3">
+        {/* BARRA SUPERIOR UNIFICADA — Visible siempre en todas las secciones (incluyendo Mensajes y Plan) */}
+        <header className="bg-[#0b0f17]/85 backdrop-blur-xl border-b border-white/[0.06] flex items-center px-5 py-2.5 gap-3 shrink-0">
           {activeTab === 'canciones' && (
-            <div className="flex-1 flex flex-col max-w-xl">
+            <div className="flex-1 flex flex-col max-w-xl min-w-0">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" size={17} />
                 <input
@@ -1743,7 +1846,7 @@ function Operador() {
             </div>
           )}
           {activeTab === 'biblias' && (
-            <div className="flex-1 flex flex-col max-w-xl">
+            <div className="flex-1 flex flex-col max-w-xl min-w-0">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" size={18} />
                 <input 
@@ -1761,12 +1864,12 @@ function Operador() {
             </div>
           )}
           {activeTab === 'images' && (
-            <div className="flex-1 max-w-xl">
+            <div className="flex-1 max-w-md min-w-0">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" size={18} />
                 <input 
                   type="text" 
-                  placeholder="Filtrar imágenes por nombre..."
+                  placeholder="Filtrar fotos o videos por nombre..."
                   className="w-full h-9 bg-white/[0.04] border border-white/[0.08] rounded-lg pl-10 pr-10 text-sm outline-none focus:border-emerald-500/60 transition-all"
                   value={imageSearchTerm}
                   onChange={(e) => setImageSearchTerm(e.target.value)}
@@ -1777,14 +1880,41 @@ function Operador() {
               </div>
             </div>
           )}
-          <div className="flex items-center gap-2 ml-auto">
+          {activeTab === 'mensajes' && (
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-xs font-extrabold uppercase tracking-widest text-emerald-300">Mensajes</span>
+              <span className="hidden xl:inline text-xs text-zinc-500">· Búsqueda instantánea SQLite FTS5</span>
+            </div>
+          )}
+          {activeTab === 'plan' && (
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-xs font-extrabold uppercase tracking-widest text-amber-300">Plan de Servicio & Atril</span>
+            </div>
+          )}
+          {activeTab === 'alertas' && (
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-xs font-extrabold uppercase tracking-widest text-amber-300">Alertas en Vivo</span>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2 ml-auto shrink-0">
             {activeTab === 'images' && (
-              <button
-                onClick={importImages}
-                className="inline-flex items-center gap-2 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-emerald-600/20"
-              >
-                <Plus size={14} /> Subir Archivos
-              </button>
+              <>
+                <button
+                  onClick={importImages}
+                  title="Importar fotos o videos en bucle desde tu PC (también puedes arrastrarlos)"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-emerald-600/20"
+                >
+                  <Plus size={14} /> Importar Medios
+                </button>
+                <button
+                  onClick={() => setShowOnlineMediaModal(true)}
+                  title="Buscar y descargar fondos HD panorámicos en línea"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-200 rounded-xl text-xs font-bold transition"
+                >
+                  <Globe size={14} /> Fondos Online
+                </button>
+              </>
             )}
             {displays.length > 1 && (
               <select
@@ -1792,7 +1922,7 @@ function Operador() {
                 onChange={(e) => setSelectedDisplayId(e.target.value)}
                 onClick={cargarMonitores}
                 title="Seleccionar pantalla destino del proyector"
-                className="h-8 bg-white/[0.04] border border-white/[0.08] rounded-lg px-2 text-xs text-zinc-300 outline-none focus:border-emerald-500/60 max-w-[165px]"
+                className="h-8 bg-white/[0.04] border border-white/[0.08] rounded-lg px-2 text-xs text-zinc-300 outline-none focus:border-emerald-500/60 max-w-[155px]"
               >
                 {displays.map((d) => (
                   <option key={d.id} value={d.id} className="bg-zinc-900">
@@ -1802,9 +1932,17 @@ function Operador() {
               </select>
             )}
             <button
+              onClick={() => setShowResumenModal(true)}
+              title="Ver resumen automático del culto y descargar PDF para compartir"
+              className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border bg-white/[0.04] border-white/[0.08] text-zinc-300 hover:text-emerald-200 hover:border-emerald-500/40 hover:bg-emerald-500/10 text-xs font-semibold transition"
+            >
+              <FileText size={14} />
+              <span className="hidden lg:inline">Resumen</span>
+            </button>
+            <button
               onClick={abrirAjustesRemoto}
-              title="Conectar celular o tablet por WiFi (Control Remoto y Atril de Músicos)"
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition ${
+              title="Conectar celular, tablet o Portal del Pastor por WiFi"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-semibold transition ${
                 remoteStatus.running
                   ? 'bg-amber-500/20 border-amber-500/50 text-amber-200 shadow-[0_0_16px_rgba(245,158,11,0.18)]'
                   : 'bg-white/[0.04] border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08]'
@@ -1816,14 +1954,14 @@ function Operador() {
             <button
               onClick={() => toggleAbrirProyector(false)}
               title={proyectorAbierto ? 'Apagar la segunda pantalla' : 'Encender el proyector'}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition ${proyectorAbierto ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.2)]' : 'bg-white/[0.04] border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08]'}`}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-semibold transition ${proyectorAbierto ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.2)]' : 'bg-white/[0.04] border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08]'}`}
             >
               <Monitor size={14} /> {proyectorAbierto ? 'Proyector ON' : 'Proyector'}
             </button>
             <button
               onClick={() => { setSettingsTab('estilos'); setShowSettings(!showSettings); }}
               title="Personalizar estilos y pantalla"
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition ${showSettings && settingsTab === 'estilos' ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' : 'bg-white/[0.04] border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08]'}`}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-semibold transition ${showSettings && settingsTab === 'estilos' ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' : 'bg-white/[0.04] border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08]'}`}
             >
               <Sliders size={14} /> Ajustes
             </button>
@@ -1848,6 +1986,31 @@ function Operador() {
           </div>
         </header>
 
+      {activeTab === 'mensajes' ? (
+        <div className="flex-1 flex overflow-hidden min-h-0">
+          <MensajesView listWidth={mensajesListWidth} onListSplitterDown={onMensajesListResize} />
+          <div onMouseDown={onMensajesPanelResize} className="w-1.5 shrink-0 cursor-col-resize bg-white/[0.05] hover:bg-emerald-500/60 transition-colors" title="Arrastrar para ajustar" />
+          <aside style={{ width: mensajesPanelWidth }} className="bg-[#0b0f17] border-l border-white/[0.06] flex flex-col p-5 gap-5 overflow-y-auto custom-scrollbar shrink-0">
+            <PanelServicio
+              onActivarItem={activarItemListaCulto}
+              proyectorAbierto={proyectorAbierto}
+              onToggleProyector={() => toggleAbrirProyector(false)}
+              remoteActive={remoteStatus.running}
+              remoteClientsCount={(remoteStatus.clients || []).length}
+              onOpenRemoteSettings={abrirAjustesRemoto}
+              onOpenPlanTab={() => setActiveTab('plan')}
+            />
+          </aside>
+        </div>
+      ) : activeTab === 'plan' ? (
+        <PlanServicioView
+          cancionSeleccionada={cancionSeleccionada}
+          onActivarItem={activarItemListaCulto}
+          onOpenRemoteSettings={abrirAjustesRemoto}
+          onOpenSummary={() => setShowResumenModal(true)}
+          remoteActive={remoteStatus.running}
+        />
+      ) : (
         <main className="flex-1 flex overflow-hidden">
           
           {/* COLUMNA 1: EXPLORADOR DE LIBRERÍA */}
@@ -1895,46 +2058,83 @@ function Operador() {
                 </div>
               </div>
 
-              <div ref={songsScrollRef} onScroll={handleSongsScroll} className="flex-1 overflow-y-auto custom-scrollbar">
-                <table className="w-full text-sm">
-                  <thead className="sticky top-0 bg-zinc-900 z-10">
-                    <tr className="text-[10px] uppercase tracking-wider text-zinc-400 text-left border-b border-zinc-700">
-                      <th className="px-2.5 py-1.5 font-semibold w-full">Canción</th>
-                      <th className="px-2.5 py-1.5 font-semibold text-center whitespace-nowrap">Tono</th>
-                      <th className="px-2.5 py-1.5 font-semibold text-right whitespace-nowrap">Género</th>
-                      <th className="w-20 px-2.5 py-1.5 font-semibold text-right whitespace-nowrap">Acciones</th>
-                    </tr>
-                  </thead>
-                    <tbody>
-                      {(filteredList.items || []).slice(0, visibleCount).map((song, i) => {
-                        const selected = cancionSeleccionada?.id === song.id;
-                        return (
-                          <tr key={song.id || i} onClick={() => { setCancionSeleccionada(song); setShowForm(false); }} className={`border-b border-zinc-800/50 transition-colors cursor-pointer ${selected ? 'bg-blue-600/25 border-l-4 border-blue-500 text-blue-200' : 'text-zinc-200 hover:bg-zinc-800'}`}>
-                            <td className="px-2.5 py-1.5">
-                              <div className={`font-medium text-[13px] leading-snug whitespace-normal break-words line-clamp-2 ${selected ? 'text-white' : ''}`}>{song.titulo || song.ti || 'Sin título'}</div>
-                              <div className={`text-[10px] truncate ${selected ? 'text-blue-100/80' : 'text-zinc-400'}`}>{song.autor}</div>
-                            </td>
-                            <td className="px-2.5 py-1.5 text-center">
-                              {song.tono ? (
-                                <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold border ${selected ? 'bg-white/15 text-white border-white/30' : 'bg-blue-500/15 text-blue-300 border-blue-500/20'}`}>{song.tono}</span>
-                              ) : (
-                                <span className="text-zinc-600">—</span>
-                              )}
-                            </td>
-                            <td className={`px-2.5 py-1.5 text-right whitespace-nowrap ${selected ? 'text-blue-100' : 'text-zinc-300'}`}>
-                              {generoDeCancion(song) && (
-                                <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-medium ${selected ? 'bg-white/15 text-white' : 'bg-zinc-700/50 text-zinc-300'}`}>{generoDeCancion(song)}</span>
-                              )}
-                            </td>
-                            <td className="w-20 px-2.5 py-1.5 text-right whitespace-nowrap">
-                              <button onClick={(e) => { e.stopPropagation(); handleEditClick(song); }} className="text-zinc-400 hover:text-blue-300 p-1.5 rounded-full mr-1" title="Editar canción"><Pencil size={14} /></button>
-                              <button onClick={(e) => { e.stopPropagation(); handleDeleteSong(song); }} className="text-zinc-400 hover:text-red-400 p-1.5 rounded-full" title="Eliminar canción"><Trash2 size={14} /></button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+              <div ref={songsScrollRef} onScroll={handleSongsScroll} className="flex-1 overflow-y-auto custom-scrollbar divide-y divide-white/[0.05]">
+                {(filteredList.items || []).slice(0, visibleCount).map((song, i) => {
+                  const selected = cancionSeleccionada?.id === song.id;
+                  const genero = generoDeCancion(song);
+                  const rawLyrics = extraerLetraCancion(song);
+                  const tieneAcordes = hasChords(rawLyrics);
+                  return (
+                    <div
+                      key={song.id || i}
+                      onClick={() => { setCancionSeleccionada(song); setShowForm(false); }}
+                      className={`group px-3 py-2.5 transition-colors cursor-pointer border-l-[3px] ${
+                        selected
+                          ? 'bg-emerald-500/15 border-emerald-400 text-white'
+                          : 'border-transparent text-zinc-200 hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      {/* Línea 1: Título completo y legible sin apretarse */}
+                      <div
+                        className={`text-[13px] font-semibold leading-snug line-clamp-2 break-words ${
+                          selected ? 'text-white' : 'text-zinc-100'
+                        }`}
+                        title={song.titulo || song.ti || 'Sin título'}
+                      >
+                        {song.titulo || song.ti || 'Sin título'}
+                      </div>
+
+                      {/* Línea 2: Metadatos (Tono, Género, Autor) + Acciones limpias */}
+                      <div className="mt-1.5 flex items-center justify-between gap-2 min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                          {song.tono && (
+                            <span
+                              className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold font-mono border ${
+                                selected
+                                  ? 'bg-emerald-400/20 text-emerald-200 border-emerald-400/40'
+                                  : 'bg-blue-500/15 text-blue-300 border-blue-500/25'
+                              }`}
+                            >
+                              {song.tono}
+                            </span>
+                          )}
+                          {genero && (
+                            <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium bg-zinc-800/80 text-zinc-300 border border-white/[0.06]">
+                              {genero}
+                            </span>
+                          )}
+                          {tieneAcordes && (
+                            <span className="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/25">
+                              Acordes
+                            </span>
+                          )}
+                          {song.autor && song.autor !== 'Autor desconocido' && (
+                            <span className="text-[10px] text-zinc-500 truncate max-w-[110px]">
+                              {song.autor}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-0.5 shrink-0 opacity-70 group-hover:opacity-100 transition-opacity">
+                          <button
+                            onClick={(e) => { e.stopPropagation(); handleEditClick(song); }}
+                            className="p-1 rounded-md text-zinc-400 hover:text-emerald-300 hover:bg-white/[0.08] transition"
+                            title="Editar alabanza y acordes"
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            onClick={(e) => { e.stopPropagation(); handleDeleteSong(song); }}
+                            className="p-1 rounded-md text-zinc-400 hover:text-red-400 hover:bg-red-500/10 transition"
+                            title="Eliminar alabanza"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
                 {(filteredList.items || []).length === 0 && (
                   <div className="text-xs text-zinc-500 italic p-4">No hay canciones que coincidan con esta búsqueda.</div>
                 )}
@@ -2008,51 +2208,77 @@ function Operador() {
           {activeTab === 'images' && (
             <aside className="w-72 shrink-0 bg-zinc-900/30 border-r border-zinc-800 flex flex-col z-10 relative">
               <div className="p-4 border-b border-zinc-800 flex items-center justify-between">
-                <h3 className="text-xs font-bold text-zinc-500 uppercase tracking-widest">Carpetas</h3>
-                <button onClick={importImages} title="Subir archivos a la carpeta activa" className="p-1.5 rounded-lg bg-zinc-800 hover:bg-blue-600 text-zinc-300 hover:text-white transition"><Plus size={15} /></button>
+                <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-widest">Biblioteca Multimedia</h3>
+                <span className="text-[10px] text-zinc-500 font-mono">{(imagesList || []).length}</span>
               </div>
 
-              {/* Nueva carpeta */}
-              <div className="p-3 border-b border-zinc-800">
-                <div className="flex gap-2">
+              {/* Vistas Inteligentes */}
+              <div className="p-2 border-b border-zinc-800/80 space-y-1">
+                <button
+                  onClick={() => setImageCategoryFilter('Todas')}
+                  className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold transition ${imageCategoryFilter === 'Todas' ? 'bg-emerald-600 text-white' : 'text-zinc-300 hover:bg-zinc-800'}`}
+                >
+                  <Image size={15} className="shrink-0" />
+                  <span className="truncate">Todos los medios</span>
+                  <span className="ml-auto text-[10px] opacity-75">{(imagesList || []).length}</span>
+                </button>
+                <button
+                  onClick={() => setImageCategoryFilter('⭐ Favoritos')}
+                  className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold transition ${imageCategoryFilter === '⭐ Favoritos' ? 'bg-amber-600 text-white' : 'text-zinc-300 hover:bg-zinc-800'}`}
+                >
+                  <Star size={15} className="shrink-0" />
+                  <span className="truncate">Favoritos</span>
+                  <span className="ml-auto text-[10px] opacity-75">{(favoritosMedia || []).length}</span>
+                </button>
+                <button
+                  onClick={() => setImageCategoryFilter('🎬 Videos')}
+                  className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold transition ${imageCategoryFilter === '🎬 Videos' ? 'bg-indigo-600 text-white' : 'text-zinc-300 hover:bg-zinc-800'}`}
+                >
+                  <Film size={15} className="shrink-0" />
+                  <span className="truncate">Videos en Bucle</span>
+                  <span className="ml-auto text-[10px] opacity-75">
+                    {(imagesList || []).filter((img) => img.kind === 'video' || isVideoFilename(img.filename)).length}
+                  </span>
+                </button>
+                <button
+                  onClick={() => setImageCategoryFilter('🎨 Fondos Sólidos')}
+                  className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold transition ${imageCategoryFilter === '🎨 Fondos Sólidos' ? 'bg-blue-600 text-white' : 'text-zinc-300 hover:bg-zinc-800'}`}
+                >
+                  <Palette size={15} className="shrink-0" />
+                  <span className="truncate">Fondos Sólidos</span>
+                  <span className="ml-auto text-[10px] opacity-75">{FONDOS_SOLIDOS.length}</span>
+                </button>
+                <button
+                  onClick={() => setShowOnlineMediaModal(true)}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/25 transition"
+                >
+                  <Globe size={15} className="shrink-0" />
+                  <span className="truncate">Explorar Fondos Online</span>
+                </button>
+              </div>
+
+              {/* Crear nueva carpeta */}
+              <div className="p-3 border-b border-zinc-800/80 space-y-1.5">
+                <div className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Carpetas personalizadas</div>
+                <div className="flex gap-1.5">
                   <input
                     type="text"
-                    placeholder="+ Nueva carpeta..."
+                    placeholder="Nueva carpeta..."
                     value={nuevaCarpeta}
                     onChange={(e) => setNuevaCarpeta(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); crearCarpeta(); } }}
-                    className="flex-1 min-w-0 bg-zinc-800 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs outline-none focus:border-blue-500 transition"
+                    className="flex-1 min-w-0 bg-zinc-900 border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-emerald-500 transition"
                   />
-                  <button onClick={crearCarpeta} className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-bold transition" title="Crear carpeta">
+                  <button onClick={crearCarpeta} className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 bg-zinc-800 hover:bg-emerald-600 text-white rounded-lg text-xs font-bold transition" title="Crear nueva carpeta">
                     <Plus size={14} />
                   </button>
                 </div>
               </div>
 
               <div className="flex-1 overflow-y-auto p-2 custom-scrollbar space-y-1">
-                {/* Carpeta fija del sistema */}
-                <button
-                  onClick={() => setImageCategoryFilter('🎨 Fondos Sólidos')}
-                  className={`w-full flex items-center gap-2 p-2.5 rounded-xl transition ${imageCategoryFilter === '🎨 Fondos Sólidos' ? 'bg-blue-600 text-white' : 'text-zinc-300 hover:bg-zinc-800'}`}
-                >
-                  <Palette size={16} className="shrink-0" />
-                  <span className="text-sm font-semibold truncate">🎨 Fondos Sólidos</span>
-                  <span className="ml-auto text-[10px] opacity-70">{FONDOS_SOLIDOS.length}</span>
-                </button>
-
-                {/* Carpeta "Todas" */}
-                <button
-                  onClick={() => setImageCategoryFilter('Todas')}
-                  className={`w-full flex items-center gap-2 p-2.5 rounded-xl transition ${imageCategoryFilter === 'Todas' ? 'bg-blue-600 text-white' : 'text-zinc-300 hover:bg-zinc-800'}`}
-                >
-                  <Image size={16} className="shrink-0" />
-                  <span className="text-sm font-semibold truncate">Todas las imágenes</span>
-                  <span className="ml-auto text-[10px] opacity-70">{(imagesList || []).length}</span>
-                </button>
-
                 {/* Carpetas del usuario */}
-                {carpetas.filter(c => c !== 'Todas' && c !== '🎨 Fondos Sólidos').map((nombre) => (
-                  <div key={nombre} className={`group rounded-xl transition ${imageCategoryFilter === nombre ? 'bg-blue-600/20' : 'hover:bg-zinc-800'}`}>
+                {carpetas.filter(c => c !== 'Todas' && c !== '🎨 Fondos Sólidos' && c !== '⭐ Favoritos' && c !== '🎬 Videos').map((nombre) => (
+                  <div key={nombre} className={`group rounded-xl transition ${imageCategoryFilter === nombre ? 'bg-emerald-600/20 border border-emerald-500/30' : 'hover:bg-zinc-800'}`}>
                     {editandoCarpeta === nombre ? (
                       <div className="flex items-center gap-1 p-1">
                         <input
@@ -2061,7 +2287,7 @@ function Operador() {
                           onChange={(e) => setRenombreCarpeta(e.target.value)}
                           onKeyDown={(e) => { if (e.key === 'Enter') confirmarRenombrarCarpeta(); if (e.key === 'Escape') setEditandoCarpeta(null); }}
                           autoFocus
-                          className="flex-1 min-w-0 bg-zinc-900 border border-blue-500 rounded-lg px-2 py-1 text-xs outline-none"
+                          className="flex-1 min-w-0 bg-zinc-900 border border-emerald-500 rounded-lg px-2 py-1 text-xs outline-none"
                         />
                         <button onClick={confirmarRenombrarCarpeta} className="px-2 py-1 text-xs font-bold text-green-400 hover:text-green-300" title="Guardar">✓</button>
                       </div>
@@ -2071,15 +2297,15 @@ function Operador() {
                           onClick={() => setImageCategoryFilter(nombre)}
                           className={`flex-1 min-w-0 flex items-center gap-2 p-2.5 rounded-l-xl text-left transition ${imageCategoryFilter === nombre ? 'text-white font-semibold' : 'text-zinc-300'}`}
                         >
-                          <Image size={16} className="shrink-0" />
-                          <span className="text-sm truncate">{nombre}</span>
+                          <FolderOpen size={15} className="shrink-0 opacity-75" />
+                          <span className="text-xs truncate">{nombre}</span>
                           <span className="ml-auto text-[10px] opacity-60">{conteoPorCarpeta[nombre] || 0}</span>
                         </button>
                         {nombre !== 'Papelería' && (
-                          <button onClick={() => { setEditandoCarpeta(nombre); setRenombreCarpeta(nombre); }} title="Renombrar carpeta" className="p-1.5 text-zinc-400 hover:text-blue-300 transition"><Pencil size={13} /></button>
+                          <button onClick={() => { setEditandoCarpeta(nombre); setRenombreCarpeta(nombre); }} title="Renombrar carpeta" className="p-1.5 text-zinc-400 hover:text-blue-300 transition"><Pencil size={12} /></button>
                         )}
                         {nombre !== 'Papelería' && nombre !== 'Todas las imágenes' && (
-                          <button onClick={() => eliminarCarpeta(nombre)} title="Eliminar carpeta" className="p-1.5 text-zinc-400 hover:text-red-400 transition"><Trash2 size={13} /></button>
+                          <button onClick={() => eliminarCarpeta(nombre)} title="Eliminar carpeta" className="p-1.5 text-zinc-400 hover:text-red-400 transition"><Trash2 size={12} /></button>
                         )}
                       </div>
                     )}
@@ -2089,7 +2315,7 @@ function Operador() {
             </aside>
           )}
 
-          {/* COLUMNA 2: SELECTOR DE CONTENIDO (VERSÍCULOS/ESTROFAS) */}
+          {/* COLUMNA 2: SELECTOR DE CONTENIDO (VERSÍCULOS/ESTROFAS/MULTIMEDIA) */}
           <section className="flex-1 min-w-[420px] flex flex-col overflow-x-hidden bg-zinc-900/10">
             {activeTab !== 'canciones' && (
             <div className="p-4 border-b border-zinc-800 flex flex-col gap-3 bg-zinc-900/30">
@@ -2099,24 +2325,41 @@ function Operador() {
                   <p className="text-xs text-zinc-400 mt-1">Control de cintillos en vivo, temas de predicación y notas</p>
                 </div>
               ) : activeTab === 'images' ? (
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-2.5">
                   <div className="flex items-center justify-between gap-3">
                     <h2 className="text-base font-semibold text-white truncate">
-                      {imageCategoryFilter === 'Todas' ? 'Todas las imágenes' : imageCategoryFilter === '🎨 Fondos Sólidos' ? '🎨 Fondos Sólidos' : `📁 ${imageCategoryFilter}`}
+                      {imageCategoryFilter === 'Todas'
+                        ? 'Todos los medios'
+                        : imageCategoryFilter === '🎨 Fondos Sólidos' || imageCategoryFilter === '⭐ Favoritos' || imageCategoryFilter === '🎬 Videos'
+                        ? imageCategoryFilter
+                        : `📁 ${imageCategoryFilter}`}
                     </h2>
-                    <span className="text-xs text-zinc-400 shrink-0 ml-auto">
-                      {imageCategoryFilter === '🎨 Fondos Sólidos' ? `${FONDOS_SOLIDOS.length} colores` : `${filteredImages.length} archivos`}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-4 flex-wrap">
-                    <div className="flex items-center gap-1.5 text-xs">
-                      <span className="text-zinc-500 uppercase tracking-wider">Ajuste:</span>
-                      <button onClick={() => setEstado({ modoImagen: 'cover' })} className={`px-2.5 py-1 rounded-lg font-semibold transition ${modoImagen === 'cover' ? 'bg-blue-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Cubrir</button>
-                      <button onClick={() => setEstado({ modoImagen: 'contain' })} className={`px-2.5 py-1 rounded-lg font-semibold transition ${modoImagen === 'contain' ? 'bg-blue-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Contener</button>
-                      <button onClick={() => setEstado({ modoImagen: 'fill' })} className={`px-2.5 py-1 rounded-lg font-semibold transition ${modoImagen === 'fill' ? 'bg-blue-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Estirar</button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {fondoPredeterminado && (
+                        <button
+                          type="button"
+                          onClick={() => { fijarFondoPredeterminado(''); mostrarAviso('Fondo fijo del culto liberado.'); }}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-200 text-[10px] font-bold hover:bg-amber-500/25 transition"
+                          title="Quitar el fondo predeterminado del culto"
+                        >
+                          <Pin size={11} /> Fondo Fijo ON (Quitar)
+                        </button>
+                      )}
+                      <span className="text-xs text-zinc-400">
+                        {imageCategoryFilter === '🎨 Fondos Sólidos' ? `${FONDOS_SOLIDOS.length} colores` : `${filteredImages.length} archivos`}
+                      </span>
                     </div>
-                    <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
-                      <input type="checkbox" checked={mostrarPieFoto} onChange={(e) => setEstado({ mostrarPieFoto: e.target.checked })} className="accent-blue-500" />
+                  </div>
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <div className="flex items-center gap-1 text-xs flex-wrap">
+                      <span className="text-zinc-500 uppercase tracking-wider text-[10px] font-bold mr-1">Ajuste Pantalla:</span>
+                      <button onClick={() => setEstado({ modoImagen: 'cover' })} title="Cubre el 100% de la pantalla 16:9 sin bordes negros" className={`px-2.5 py-1 rounded-lg font-semibold transition ${modoImagen === 'cover' ? 'bg-emerald-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Cubrir 16:9</button>
+                      <button onClick={() => setEstado({ modoImagen: 'smart-blur' })} title="Relleno inteligente desenfocado atrás + imagen nítida al centro (ideal para fotos pequeñas o verticales)" className={`px-2.5 py-1 rounded-lg font-semibold transition inline-flex items-center gap-1 ${modoImagen === 'smart-blur' ? 'bg-indigo-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}><Sparkles size={11} /> Smart Blur</button>
+                      <button onClick={() => setEstado({ modoImagen: 'contain' })} title="Muestra la imagen completa sin recortar" className={`px-2.5 py-1 rounded-lg font-semibold transition ${modoImagen === 'contain' ? 'bg-blue-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Contener</button>
+                      <button onClick={() => setEstado({ modoImagen: 'fill' })} title="Estira la imagen al marco" className={`px-2.5 py-1 rounded-lg font-semibold transition ${modoImagen === 'fill' ? 'bg-blue-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'}`}>Estirar</button>
+                    </div>
+                    <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer ml-auto">
+                      <input type="checkbox" checked={mostrarPieFoto} onChange={(e) => setEstado({ mostrarPieFoto: e.target.checked })} className="accent-emerald-500" />
                       Pie de Foto
                     </label>
                   </div>
@@ -2189,11 +2432,24 @@ function Operador() {
             </div>
             )}
 
-            <div className="flex-1 overflow-y-auto p-4 custom-scrollbar space-y-4">
+            <div
+              onDragOver={(e) => { if (activeTab === 'images') { e.preventDefault(); setIsDraggingMedia(true); } }}
+              onDragLeave={() => setIsDraggingMedia(false)}
+              onDrop={activeTab === 'images' ? handleDropMedia : undefined}
+              className={`flex-1 overflow-y-auto p-4 custom-scrollbar space-y-4 relative ${
+                activeTab === 'images' && isDraggingMedia ? 'ring-2 ring-inset ring-emerald-400 bg-emerald-500/5' : ''
+              }`}
+            >
               {activeTab === 'alertas' ? (
                 <ConsolaAlertas />
               ) : activeTab === 'images' ? (
                 <div className="space-y-4">
+                  {isDraggingMedia && (
+                    <div className="p-4 rounded-2xl bg-emerald-500/15 border-2 border-dashed border-emerald-400 text-center text-emerald-200 text-xs font-bold">
+                      Suelta aquí tus fotos o videos (.jpg, .png, .webp, .mp4, .webm) para importarlos a «{getTargetMediaFolder()}»
+                    </div>
+                  )}
+
                   {imageCategoryFilter === '🎨 Fondos Sólidos' ? (
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
                       {FONDOS_SOLIDOS.map((c, i) => (
@@ -2215,38 +2471,108 @@ function Operador() {
                   ) : (
                     <>
                       {filteredImages.length === 0 ? (
-                        <div className="p-8 rounded-3xl bg-zinc-800/40 border border-zinc-700 text-zinc-400 text-center">
-                          <p className="text-sm">No hay archivos en esta carpeta.</p>
-                          <p className="text-xs mt-1 text-zinc-500">Usa «Subir Archivos» para importar fotos o videos.</p>
+                        <div className="p-10 rounded-3xl bg-zinc-900/40 border border-dashed border-zinc-700 text-zinc-400 text-center space-y-3">
+                          <p className="text-sm font-medium text-zinc-200">No hay archivos multimedia en esta vista.</p>
+                          <p className="text-xs text-zinc-500">Arrastra y suelta fotos o videos aquí, impórtalos desde tu PC o descarga fondos HD en línea.</p>
+                          <div className="flex items-center justify-center gap-2 pt-1">
+                            <button onClick={importImages} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition">
+                              <Plus size={14} /> Importar Medios
+                            </button>
+                            <button onClick={() => setShowOnlineMediaModal(true)} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-200 text-xs font-bold transition">
+                              <Globe size={14} /> Buscar Fondos Online
+                            </button>
+                          </div>
                         </div>
                       ) : (
-                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-                          {filteredImages.map((img, i) => (
-                            <div key={i} className={`group relative rounded-2xl overflow-hidden border transition ${selectedImage?.filename === img.filename ? 'border-blue-500 ring-2 ring-blue-500/40' : 'border-zinc-700 hover:border-zinc-500'} bg-zinc-800/40`}>
-                              <button
-                                onClick={() => setSelectedImage(img)}
-                                className="w-full aspect-video bg-zinc-950 flex items-center justify-center overflow-hidden cursor-pointer"
-                                title={img.filename}
-                              >
-                                <img src={imageUrl(img)} alt={img.filename} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200" />
-                              </button>
-                              <button
-                                onClick={() => eliminarImagen(img)}
-                                title="Eliminar"
-                                className="absolute top-2 right-2 inline-flex items-center justify-center w-7 h-7 rounded-full bg-red-600/90 hover:bg-red-500 text-white shadow-lg transition"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                              <div className="p-2">
-                                <div className="text-xs font-semibold text-zinc-200 truncate" title={img.filename}>{cleanImageName(img.filename)}</div>
-                                <div className="text-[10px] text-zinc-400 truncate mt-0.5">{img.category || 'Papelería'}</div>
-                                <div className="flex gap-1.5 mt-2">
-                                  <button onClick={() => useImageAsBackground(img)} title="Usar como fondo de la letra" className="flex-1 inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold transition whitespace-nowrap"><Image size={12} /> Fondo</button>
-                                  <button onClick={() => projectImageOnly(img)} title="Proyectar solo la imagen (sin texto)" className="flex-1 inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-white text-[11px] font-bold transition whitespace-nowrap"><Monitor size={12} /> Sola</button>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
+                          {filteredImages.map((img, i) => {
+                            const isVid = img.kind === 'video' || isVideoFilename(img.filename);
+                            const isFav = (favoritosMedia || []).includes(img.filename);
+                            const dims = mediaDims[img.filename] || { w: img.width || 0, h: img.height || 0 };
+                            const quality = isVid ? null : evaluateImageQuality(dims.w, dims.h);
+                            const isPinned = Boolean(fondoPredeterminado && fondoPredeterminado.includes(encodeURIComponent(img.filename)));
+                            return (
+                              <div key={img.filename || i} className={`group relative rounded-2xl overflow-hidden border transition ${isPinned ? 'border-amber-400/70 ring-1 ring-amber-400/40' : selectedImage?.filename === img.filename ? 'border-emerald-500 ring-2 ring-emerald-500/35' : 'border-zinc-800 hover:border-zinc-600'} bg-zinc-900/60`}>
+                                <button
+                                  onClick={() => setSelectedImage(img)}
+                                  className="relative w-full aspect-video bg-zinc-950 flex items-center justify-center overflow-hidden cursor-pointer"
+                                  title={quality?.warning || img.filename}
+                                >
+                                  {isVid ? (
+                                    <video
+                                      src={imageUrl(img)}
+                                      muted
+                                      loop
+                                      playsInline
+                                      preload="metadata"
+                                      onMouseEnter={(e) => { try { e.currentTarget.play(); } catch {} }}
+                                      onMouseLeave={(e) => { try { e.currentTarget.pause(); } catch {} }}
+                                      className="w-full h-full object-cover"
+                                    />
+                                  ) : (
+                                    <img
+                                      src={imageUrl(img)}
+                                      alt={img.filename}
+                                      loading="lazy"
+                                      onLoad={(e) => recordMediaDim(img.filename, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
+                                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                                    />
+                                  )}
+
+                                  {/* Etiqueta de calidad / tipo */}
+                                  <div className="absolute bottom-1.5 left-1.5 flex items-center gap-1">
+                                    {isVid ? (
+                                      <span className="px-1.5 py-0.5 rounded bg-indigo-950/90 border border-indigo-400/40 text-[9px] font-bold text-indigo-200 uppercase">
+                                        🎬 Video Loop
+                                      </span>
+                                    ) : quality?.tier === 'hd' ? (
+                                      <span className="px-1.5 py-0.5 rounded bg-emerald-950/85 border border-emerald-400/40 text-[9px] font-bold text-emerald-300">
+                                        HD · {quality.aspectLabel}
+                                      </span>
+                                    ) : quality?.needsSmartBlur ? (
+                                      <span className="px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-400/40 text-[9px] font-bold text-amber-200" title={quality.warning}>
+                                        Auto-Blur · {dims.w}×{dims.h}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                </button>
+
+                                {/* Acciones rápidas flotantes (Favorito, Fijar, Eliminar) */}
+                                <div className="absolute top-1.5 right-1.5 flex items-center gap-1">
+                                  <button
+                                    onClick={(e) => { e.stopPropagation(); toggleFavoritoMedia(img.filename); }}
+                                    title={isFav ? 'Quitar de favoritos' : 'Marcar como favorito'}
+                                    className={`inline-flex items-center justify-center w-6 h-6 rounded-full backdrop-blur-md transition ${isFav ? 'bg-amber-500 text-zinc-950' : 'bg-black/60 text-zinc-300 hover:text-amber-300'}`}
+                                  >
+                                    <Star size={12} fill={isFav ? 'currentColor' : 'none'} />
+                                  </button>
+                                  <button
+                                    onClick={(e) => { e.stopPropagation(); pinImageAsDefaultBackground(img); }}
+                                    title="Fijar como fondo predeterminado para todo el culto"
+                                    className={`inline-flex items-center justify-center w-6 h-6 rounded-full backdrop-blur-md transition ${isPinned ? 'bg-emerald-500 text-zinc-950' : 'bg-black/60 text-zinc-300 hover:text-emerald-300'}`}
+                                  >
+                                    <Pin size={11} />
+                                  </button>
+                                  <button
+                                    onClick={(e) => { e.stopPropagation(); eliminarImagen(img); }}
+                                    title="Eliminar archivo"
+                                    className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-red-600/85 hover:bg-red-500 text-white shadow transition"
+                                  >
+                                    <Trash2 size={11} />
+                                  </button>
+                                </div>
+
+                                <div className="p-2">
+                                  <div className="text-xs font-semibold text-zinc-200 truncate" title={img.filename}>{cleanImageName(img.filename)}</div>
+                                  <div className="text-[10px] text-zinc-500 truncate mt-0.5">{img.category || 'Papelería'}</div>
+                                  <div className="flex gap-1.5 mt-2">
+                                    <button onClick={() => useImageAsBackground(img)} title="Usar como fondo de la letra" className="flex-1 inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition whitespace-nowrap"><Image size={12} /> Fondo</button>
+                                    <button onClick={() => projectImageOnly(img)} title="Proyectar solo el medio sin texto" className="flex-1 inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-white text-[11px] font-bold transition whitespace-nowrap"><Monitor size={12} /> Sola</button>
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       )}
                     </>
@@ -2369,8 +2695,8 @@ function Operador() {
           </aside>
 
         </main>
-      </div>
       )}
+      </div>
 
       {/* ASISTENTE DE AUDIO EN VIVO (ZOOM / PC / MICRÓFONO) — Discreto en la base */}
       <LiveAudioAssistant
@@ -2390,6 +2716,7 @@ function Operador() {
           agregarAListaCulto(item);
           mostrarAviso(`Agregado a Lista de Culto: ${item.titulo}`);
         }}
+        onTranscriptChunk={(chunk) => agregarTranscripcionBitacora(chunk)}
         onNotify={mostrarAviso}
       />
       </div>
@@ -2454,37 +2781,54 @@ function Operador() {
         </div>
       )}
 
-      {/* Modal: Crear/Editar Canción (soporta acordes ChordPro [G] para Atril de Músicos) */}
+      {/* Modal: Editor Visual Amigable de Canciones y Acordes (Clic en Palabra + Auto-combinar 2 líneas) */}
       {(showForm || editingSongIndex !== null) && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => { setShowForm(false); setEditingSongIndex(null); }}>
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl shadow-2xl w-full max-w-2xl p-6 flex flex-col gap-4 animate-in fade-in zoom-in-95 duration-150" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-lg font-bold text-zinc-100">{editingSongIndex !== null ? 'Editar Alabanza' : 'Nueva Alabanza'}</h3>
-            <input value={songTitle} onChange={e => setSongTitle(e.target.value)} autoFocus className="bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-zinc-100 focus:border-blue-500 focus:outline-none" placeholder="Título..." />
-            <div className="grid grid-cols-2 gap-2">
-              <input value={songAuthor} onChange={e => setSongAuthor(e.target.value)} className="bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-zinc-100 focus:border-blue-500 focus:outline-none" placeholder="Autor..." />
-              <input value={songNote} onChange={e => setSongNote(e.target.value)} className="bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-zinc-100 focus:border-blue-500 focus:outline-none" placeholder="Tono / Key (ej. G, Am, Sol)..." />
-            </div>
-            <div className="flex gap-2 items-center flex-wrap">
-              <select value={selectedCategory} onChange={e => setSelectedCategory(e.target.value)} className="flex-1 min-w-[180px] bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2.5 text-zinc-100 focus:border-blue-500 focus:outline-none">
-                {categories.map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
-              <select value={formDestination} onChange={e => setFormDestination(e.target.value)} className="w-44 bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2.5 text-zinc-100 focus:border-blue-500 focus:outline-none">
-                <option value="Local">Local</option>
-                {(songbooks || []).map(b => <option key={b.name} value={b.name}>{b.name}</option>)}
-              </select>
-            </div>
-            <div className="space-y-1.5">
-              <textarea value={songLyrics} onChange={e => setSongLyrics(e.target.value)} rows={8} className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-zinc-100 focus:border-blue-500 focus:outline-none resize-none font-mono text-sm" placeholder="Escribe la letra aquí (doble salto para nueva estrofa)&#10;Opcional: añade acordes entre corchetes ej. [G]Dejé atrás lo que [C]fui" />
-              <p className="text-[11px] text-zinc-500">
-                Soporte de Atril: usa <code className="text-amber-300">[G]</code>, <code className="text-amber-300">[Am7]</code> o encabezados <code className="text-emerald-300">CORO:</code> / <code className="text-emerald-300">PUENTE:</code>. El proyector principal oculta los acordes automáticamente.
-              </p>
-            </div>
-            <div className="flex gap-2 justify-end">
-              <button onClick={() => { setShowForm(false); setEditingSongIndex(null); }} className="bg-zinc-800 hover:bg-zinc-700 text-zinc-300 px-4 py-2 rounded-xl transition">Cancelar</button>
-              <button onClick={saveSong} disabled={!songTitle.trim() || !songLyrics.trim()} className="bg-blue-600 hover:bg-blue-500 text-white font-medium px-5 py-2 rounded-xl transition disabled:opacity-50">{editingSongIndex !== null ? 'Guardar cambios' : 'Guardar'}</button>
-            </div>
-          </div>
-        </div>
+        <SongEditorModal
+          isEditing={editingSongIndex !== null}
+          songTitle={songTitle}
+          setSongTitle={setSongTitle}
+          songAuthor={songAuthor}
+          setSongAuthor={setSongAuthor}
+          songNote={songNote}
+          setSongNote={setSongNote}
+          selectedCategory={selectedCategory}
+          setSelectedCategory={setSelectedCategory}
+          categories={categories}
+          formDestination={formDestination}
+          setFormDestination={setFormDestination}
+          songbooks={songbooks}
+          songLyrics={songLyrics}
+          setSongLyrics={setSongLyrics}
+          onSave={saveSong}
+          onClose={() => { setShowForm(false); setEditingSongIndex(null); }}
+          onNotify={mostrarAviso}
+        />
+      )}
+
+      {/* Modal: Buscador de Fondos HD en Línea */}
+      {showOnlineMediaModal && (
+        <OnlineMediaModal
+          targetCategory={getTargetMediaFolder()}
+          onImported={(metadata) => {
+            if (Array.isArray(metadata)) setImagesList(metadata);
+          }}
+          onUseImmediately={(entry) => {
+            if (entry) {
+              setSelectedImage(entry);
+              useImageAsBackground(entry);
+            }
+          }}
+          onClose={() => setShowOnlineMediaModal(false)}
+          onNotify={mostrarAviso}
+        />
+      )}
+
+      {/* Modal: Resumen Automático del Culto (PDF + WhatsApp) */}
+      {showResumenModal && (
+        <ResumenCultoModal
+          onClose={() => setShowResumenModal(false)}
+          onNotify={mostrarAviso}
+        />
       )}
 
       {aviso && (

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Calendar, Clock, Plus, Trash2, ChevronUp, ChevronDown, Play, Pause, RotateCcw,
-  Music, Users, Wifi,
+  Music, Users, Wifi, FileText,
 } from 'lucide-react';
 import { useStore } from '../../store';
 import { tipoLabelLista, tipoBadgeClassLista, extraerEstrofasDetalladas } from '../../utils/songUtils';
@@ -26,6 +26,7 @@ export default function PlanServicioView({
   cancionSeleccionada,
   onActivarItem,
   onOpenRemoteSettings,
+  onOpenSummary,
   remoteActive = false,
 }) {
   const {
@@ -150,18 +151,29 @@ export default function PlanServicioView({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onOpenRemoteSettings}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
-              remoteActive
-                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                : 'bg-amber-500/15 border-amber-500/35 text-amber-200 hover:bg-amber-500/25'
-            }`}
-          >
-            <Wifi size={14} />
-            {remoteActive ? 'Sincronizado con Móviles / Atril' : 'Compartir al Equipo por QR'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {onOpenSummary && (
+              <button
+                type="button"
+                onClick={onOpenSummary}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border bg-emerald-600/20 hover:bg-emerald-600/30 border-emerald-500/40 text-emerald-200 transition"
+              >
+                <FileText size={14} /> Resumen del Culto (PDF)
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onOpenRemoteSettings}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
+                remoteActive
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                  : 'bg-amber-500/15 border-amber-500/35 text-amber-200 hover:bg-amber-500/25'
+              }`}
+            >
+              <Wifi size={14} />
+              {remoteActive ? 'Sincronizado con Móviles / Pastor' : 'Compartir al Equipo / Pastor (QR)'}
+            </button>
+          </div>
         </div>
 
         {/* Añadir segmento al cronograma (Bienvenida, Oración, Ofrenda, Predicación...) */}

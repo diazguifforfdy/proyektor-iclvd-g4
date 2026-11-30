@@ -56,4 +56,44 @@ describe('Servidor WiFi Local (Control Remoto y Stage Display)', () => {
     expect(auth.status).toBe(200);
     expect(received).toEqual([{ action: 'next', payload: null }]);
   });
+
+  it('sirve el Portal del Pastor (/pastor), consultas de mensajes/Biblia y agregar a Lista de Culto', async () => {
+    const received = [];
+    const testPort = 43552;
+    srv = new RemoteServer({
+      onCommand: (cmd) => received.push(cmd),
+      queryMensajes: async (op, payload) => {
+        if (op === 'buscar') return [{ id: 1, codigo: '47-0412', titulo: 'Fe Es La Sustancia', snippet: `[[${payload}]]` }];
+        return [{ id: 1, codigo: '47-0412', titulo: 'Fe Es La Sustancia' }];
+      },
+      queryBible: async (op) => {
+        if (op === 'books') return [{ book: 'Juan', chapters: 21 }];
+        return [];
+      },
+    });
+
+    const status = await srv.start({ port: testPort, pin: '' });
+    expect(status.qrPastorSvg).toContain('<svg');
+    expect(status.pastorUrl).toContain('/pastor');
+
+    const pastorResp = await fetch(`http://127.0.0.1:${testPort}/pastor`);
+    expect(pastorResp.status).toBe(200);
+    expect(await pastorResp.text()).toContain('Portal del Pastor');
+
+    const msgResp = await fetch(`http://127.0.0.1:${testPort}/api/mensajes/search?q=fe`);
+    const msgJson = await msgResp.json();
+    expect(msgJson.items.length).toBe(1);
+
+    const bibleResp = await fetch(`http://127.0.0.1:${testPort}/api/biblia/books`);
+    const bibleJson = await bibleResp.json();
+    expect(bibleJson.books[0].book).toBe('Juan');
+
+    const addResp = await fetch(`http://127.0.0.1:${testPort}/api/command`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'add-to-setlist', payload: { tipo: 'biblia', titulo: 'Juan 3:16' } }),
+    });
+    expect(addResp.status).toBe(200);
+    expect(received[0].action).toBe('add-to-setlist');
+  });
 });

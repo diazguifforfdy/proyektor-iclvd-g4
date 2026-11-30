@@ -20,6 +20,8 @@ const ALLOWED_COMMANDS = new Set([
   'timer-start',
   'timer-pause',
   'timer-reset',
+  'add-to-setlist',
+  'pastor-project',
 ]);
 
 function getLocalIPv4Addresses() {
@@ -49,13 +51,15 @@ function getLocalIPv4Addresses() {
 }
 
 class RemoteServer {
-  constructor({ onCommand, onClientsChange } = {}) {
+  constructor({ onCommand, onClientsChange, queryMensajes, queryBible } = {}) {
     this.server = null;
     this.running = false;
     this.port = 3550;
     this.pin = '';
     this.onCommand = typeof onCommand === 'function' ? onCommand : () => {};
     this.onClientsChange = typeof onClientsChange === 'function' ? onClientsChange : () => {};
+    this.queryMensajes = typeof queryMensajes === 'function' ? queryMensajes : null;
+    this.queryBible = typeof queryBible === 'function' ? queryBible : null;
     this.clients = new Map(); // clientId -> { id, res, ip, role, device, connectedAt }
     this.nextClientId = 1;
     this.latestState = {
@@ -78,8 +82,8 @@ class RemoteServer {
     this.keepAliveTimer = null;
   }
 
-  _readUiHtml() {
-    const htmlPath = path.join(__dirname, 'remote-ui.html');
+  _readUiHtml(filename = 'remote-ui.html') {
+    const htmlPath = path.join(__dirname, filename);
     return fs.readFileSync(htmlPath, 'utf8');
   }
 
@@ -122,23 +126,25 @@ class RemoteServer {
     const primaryIp = ips[0]?.address || '127.0.0.1';
     const remoteUrl = `http://${primaryIp}:${this.port}/`;
     const stageUrl = `http://${primaryIp}:${this.port}/?mode=stage`;
+    const atrilUrl = `http://${primaryIp}:${this.port}/?mode=atril`;
+    const pastorUrl = `http://${primaryIp}:${this.port}/pastor`;
 
     let qrRemoteSvg = '';
     let qrStageSvg = '';
+    let qrPastorSvg = '';
     if (this.running) {
+      const qrOpts = {
+        type: 'svg',
+        margin: 1,
+        width: 170,
+        color: { dark: '#0f172a', light: '#ffffff' },
+      };
       try {
-        qrRemoteSvg = await QRCode.toString(remoteUrl, {
-          type: 'svg',
-          margin: 1,
-          width: 180,
-          color: { dark: '#0f172a', light: '#ffffff' },
-        });
-        qrStageSvg = await QRCode.toString(stageUrl, {
-          type: 'svg',
-          margin: 1,
-          width: 180,
-          color: { dark: '#0f172a', light: '#ffffff' },
-        });
+        [qrRemoteSvg, qrStageSvg, qrPastorSvg] = await Promise.all([
+          QRCode.toString(remoteUrl, qrOpts),
+          QRCode.toString(stageUrl, qrOpts),
+          QRCode.toString(pastorUrl, qrOpts),
+        ]);
       } catch (err) {
         console.warn('[remote-server] error generando QR:', err?.message || err);
       }
@@ -153,8 +159,11 @@ class RemoteServer {
       addresses: ips,
       remoteUrl,
       stageUrl,
+      atrilUrl,
+      pastorUrl,
       qrRemoteSvg,
       qrStageSvg,
+      qrPastorSvg,
       clients: Array.from(this.clients.values()).map((c) => ({
         id: c.id,
         ip: c.ip,
@@ -184,7 +193,7 @@ class RemoteServer {
     this.port = Math.max(1024, Math.min(65535, Number(port) || 3550));
     this.pin = String(pin || '').replace(/\D/g, '').slice(0, 6);
 
-    const server = http.createServer((req, res) => {
+    const server = http.createServer(async (req, res) => {
       const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
       const pathname = urlObj.pathname;
 
@@ -199,15 +208,28 @@ class RemoteServer {
         return;
       }
 
-      // 1) App web móvil (Control Remoto + Plan de Servicio + Stage Display con Acordes)
-      if (req.method === 'GET' && (pathname === '/' || pathname === '/remote' || pathname === '/stage')) {
+      // 1) App web móvil (Control Remoto + Plan de Servicio + Stage Display + Atril Pantalla Completa)
+      if (req.method === 'GET' && (pathname === '/' || pathname === '/remote' || pathname === '/stage' || pathname === '/atril')) {
         try {
-          const html = this._readUiHtml();
+          const html = this._readUiHtml('remote-ui.html');
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
           res.end(html);
         } catch (err) {
           res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
           res.end('Error cargando interfaz remota: ' + (err.message || err));
+        }
+        return;
+      }
+
+      // 1b) Portal del Pastor (revisión remota de Mensajes, Biblia y agregar al Orden del Servicio)
+      if (req.method === 'GET' && pathname === '/pastor') {
+        try {
+          const html = this._readUiHtml('pastor-ui.html');
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(html);
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('Error cargando Portal del Pastor: ' + (err.message || err));
         }
         return;
       }
@@ -234,9 +256,89 @@ class RemoteServer {
         return;
       }
 
+      // 3b) API de Mensajes para el Portal del Pastor
+      if (req.method === 'GET' && pathname.startsWith('/api/mensajes/')) {
+        if (!this.queryMensajes) {
+          res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ items: [], error: 'Base de mensajes no conectada.' }));
+          return;
+        }
+        try {
+          if (pathname === '/api/mensajes/list') {
+            const anio = urlObj.searchParams.get('anio') || '';
+            const items = await this.queryMensajes('lista', anio);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ items: Array.isArray(items) ? items : [] }));
+            return;
+          }
+          if (pathname === '/api/mensajes/search') {
+            const q = urlObj.searchParams.get('q') || '';
+            const items = await this.queryMensajes('buscar', q);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ items: Array.isArray(items) ? items : [] }));
+            return;
+          }
+          if (pathname === '/api/mensajes/content') {
+            const id = Number(urlObj.searchParams.get('id'));
+            const data = await this.queryMensajes('contenido', id);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify(data || { mensaje: null, parrafos: [] }));
+            return;
+          }
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ items: [], error: err?.message || String(err) }));
+          return;
+        }
+      }
+
+      // 3c) API de Biblia para el Portal del Pastor
+      if (req.method === 'GET' && pathname.startsWith('/api/biblia/')) {
+        if (!this.queryBible) {
+          res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ books: [], items: [], verses: [] }));
+          return;
+        }
+        try {
+          if (pathname === '/api/biblia/books') {
+            const books = await this.queryBible('books');
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ books }));
+            return;
+          }
+          if (pathname === '/api/biblia/chapter') {
+            const book = urlObj.searchParams.get('book') || '';
+            const chapter = Number(urlObj.searchParams.get('chapter')) || 1;
+            const verses = await this.queryBible('chapter', { book, chapter });
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ verses }));
+            return;
+          }
+          if (pathname === '/api/biblia/search') {
+            const q = urlObj.searchParams.get('q') || '';
+            const items = await this.queryBible('search', { q });
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ items }));
+            return;
+          }
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: err?.message || String(err) }));
+          return;
+        }
+      }
+
       // 4) Stream SSE en tiempo real
       if (req.method === 'GET' && pathname === '/api/events') {
-        const role = urlObj.searchParams.get('role') === 'stage' ? 'Músico / Atril' : 'Control Remoto';
+        const rawRole = urlObj.searchParams.get('role');
+        const role =
+          rawRole === 'stage'
+            ? 'Músico / Atril'
+            : rawRole === 'atril'
+            ? 'Pantalla Atril'
+            : rawRole === 'pastor'
+            ? 'Portal Pastor'
+            : 'Control Remoto';
         res.writeHead(200, {
           'Content-Type': 'text/event-stream; charset=utf-8',
           'Cache-Control': 'no-cache, no-transform',
@@ -267,7 +369,7 @@ class RemoteServer {
         return;
       }
 
-      // 5) Comandos desde el celular/tablet hacia Vision ICLVD
+      // 5) Comandos desde el celular/tablet/pastor hacia Vision ICLVD
       if (req.method === 'POST' && pathname === '/api/command') {
         if (this.pin) {
           const sentPin = String(req.headers['x-iclvd-pin'] || '').trim();
@@ -281,7 +383,7 @@ class RemoteServer {
         let body = '';
         req.on('data', (chunk) => {
           body += chunk;
-          if (body.length > 32768) req.destroy();
+          if (body.length > 65536) req.destroy();
         });
         req.on('end', () => {
           try {

@@ -72,7 +72,33 @@ function main() {
     }
   }
 
-  console.log('[ensure-db] Generando data/mensajes.db con FTS5...');
+  // Enriquecer con el catálogo abierto de DOVE para superar los 1,300 sermones en español
+  // (si no hay conexión a internet en el entorno, continúa sin error con la base local).
+  try {
+    const existingCount = (() => {
+      try {
+        const arr = JSON.parse(fs.readFileSync(JSON_PATH, 'utf8'));
+        return Array.isArray(arr) ? arr.length : 0;
+      } catch {
+        return 0;
+      }
+    })();
+
+    if (existingCount < 1100 && process.env.ICLVD_SKIP_DOVE !== '1') {
+      console.log(`[ensure-db] Catálogo local tiene ${existingCount} mensajes. Sincronizando faltantes de DOVE (+700)...`);
+      const syncRes = spawnSync(process.execPath, [path.join(__dirname, 'importar-mensajes-externos.js')], {
+        cwd: ROOT,
+        stdio: 'inherit',
+      });
+      if (syncRes.status !== 0) {
+        console.warn('[ensure-db] Aviso: no se pudo sincronizar DOVE (sin red o timeout); continuando con catálogo base.');
+      }
+    }
+  } catch (err) {
+    console.warn('[ensure-db] Aviso en sincronización DOVE:', err?.message || err);
+  }
+
+  console.log('[ensure-db] Generando data/mensajes.db con FTS5 compacto...');
   execFileSync(process.execPath, [path.join(__dirname, 'crear-db-mensajes.js')], {
     cwd: ROOT,
     stdio: 'inherit',

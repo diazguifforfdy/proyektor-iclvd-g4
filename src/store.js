@@ -6,6 +6,8 @@ import { create } from 'zustand';
 const SETLIST_KEY = 'proyektor_setlist';
 const PREFS_KEY = 'iclvd_projector_prefs_v1';
 const PLAN_KEY = 'iclvd_service_plan_v1';
+const BITACORA_KEY = 'iclvd_service_log_v1';
+const FAVORITES_MEDIA_KEY = 'iclvd_media_favorites_v1';
 
 const cargarJson = (key, fallback) => {
   if (typeof window === 'undefined') return fallback;
@@ -44,7 +46,7 @@ export const DEFAULT_STYLE_PREFS = {
   alineacionVertical: 'center',
   alineacionHorizontal: 'center',
   iluminacion: 100,
-  modoImagen: 'cover',
+  modoImagen: 'cover', // 'cover' | 'smart-blur' | 'contain' | 'fill'
   mostrarPieFoto: false,
   velocidadCintillo: 25,
   modoBilingue: false,
@@ -54,6 +56,7 @@ export const DEFAULT_STYLE_PREFS = {
   aspectRatio: 'auto', // 'auto' | '16:9' | '4:3'
   mostrarGuiasSeguras: false,
   modoVentanaProyector: 'pip', // 'pip' | 'ventana'
+  fondoPredeterminado: '',
 };
 
 const PERSISTED_PREF_KEYS = Object.keys(DEFAULT_STYLE_PREFS);
@@ -81,8 +84,34 @@ const savedPlan = (() => {
   return {
     horaInicio: plan?.horaInicio || '19:00',
     nombreServicio: plan?.nombreServicio || 'Servicio General',
+    predicador: plan?.predicador || '',
+    temaServicio: plan?.temaServicio || '',
     notasGenerales: plan?.notasGenerales || '',
   };
+})();
+const savedBitacora = (() => {
+  const raw = cargarJson(BITACORA_KEY, null);
+  const today = new Date().toISOString().slice(0, 10);
+  if (raw && typeof raw === 'object' && raw.fecha === today) {
+    return {
+      fecha: today,
+      iniciadoEn: raw.iniciadoEn || Date.now(),
+      eventos: Array.isArray(raw.eventos) ? raw.eventos : [],
+      transcripciones: Array.isArray(raw.transcripciones) ? raw.transcripciones : [],
+      notasResumen: raw.notasResumen || '',
+    };
+  }
+  return {
+    fecha: today,
+    iniciadoEn: Date.now(),
+    eventos: [],
+    transcripciones: [],
+    notasResumen: '',
+  };
+})();
+const savedFavoritesMedia = (() => {
+  const arr = cargarJson(FAVORITES_MEDIA_KEY, []);
+  return Array.isArray(arr) ? arr : [];
 })();
 
 // Lista única y compartida de campos sincronizados entre Operador y Proyector (IPC + BroadcastChannel)
@@ -104,6 +133,16 @@ export function extractProjectorPayload(state) {
   return payload;
 }
 
+function classifyLogCategory(titulo = '', etiqueta = '', tono = '') {
+  const et = String(etiqueta || '').toUpperCase();
+  const ti = String(titulo || '');
+  if (et.includes('PÁRR') || et.includes('MENSAJE') || /^\d{2}-\d{4}/.test(ti)) return 'mensaje';
+  if (et.includes('BIBLIA') || et.includes('ES · EN') || /\b\d+:\d+\b/.test(ti)) return 'biblia';
+  if (tono || et.includes('ESTROFA') || et.includes('CORO') || et.includes('PUENTE') || et.includes('VERSO')) return 'alabanza';
+  if (et === 'SERVICIO') return 'segmento';
+  return 'otro';
+}
+
 export const useStore = create((set) => ({
   texto: 'Dios te bendiga, eres Bienvenido',
   titulo: '',
@@ -115,7 +154,8 @@ export const useStore = create((set) => ({
   tonoActual: '',
   siguienteTexto: '',
   siguienteEtiqueta: '',
-  fondo: '#05090b',
+  fondo: savedPrefs.fondoPredeterminado || '#05090b',
+  fondoPredeterminado: savedPrefs.fondoPredeterminado || '',
   isBlackout: false,
   showText: true,
 
@@ -153,6 +193,16 @@ export const useStore = create((set) => ({
   pieFoto: '',
   velocidadCintillo: savedPrefs.velocidadCintillo ?? DEFAULT_STYLE_PREFS.velocidadCintillo,
 
+  favoritosMedia: savedFavoritesMedia,
+  toggleFavoritoMedia: (filename) => set((state) => {
+    const exists = state.favoritosMedia.includes(filename);
+    const favoritosMedia = exists
+      ? state.favoritosMedia.filter((f) => f !== filename)
+      : [...state.favoritosMedia, filename];
+    guardarJson(FAVORITES_MEDIA_KEY, favoritosMedia);
+    return { favoritosMedia };
+  }),
+
   setEstado: (nuevoEstado) => {
     set((state) => {
       const actualizacion = typeof nuevoEstado === 'function' ? nuevoEstado(state) : nuevoEstado;
@@ -170,20 +220,67 @@ export const useStore = create((set) => ({
     });
   },
 
+  fijarFondoPredeterminado: (fondo) => {
+    set((state) => {
+      const val = String(fondo || '');
+      const isCustomImage = val.includes('url(');
+      const next = {
+        ...state,
+        fondoPredeterminado: val,
+        ...(val ? { fondo: val, isBlackout: false } : {}),
+        ...(isCustomImage ? { ambientePreset: 'ninguno' } : {}),
+      };
+      guardarPrefs(next);
+      return next;
+    });
+  },
+
   enviarTexto: (texto, nuevoTitulo = '', opciones = {}) => {
     const opts = opciones && typeof opciones === 'object' ? opciones : {};
-    set({
-      texto,
-      titulo: nuevoTitulo,
-      textoSecundario: opts.textoSecundario || '',
-      tituloSecundario: opts.tituloSecundario || '',
-      etiquetaSeccion: opts.etiquetaSeccion || '',
-      textoConAcordes: opts.textoConAcordes !== undefined ? opts.textoConAcordes : texto,
-      tonoActual: opts.tonoActual || '',
-      siguienteTexto: opts.siguienteTexto || '',
-      siguienteEtiqueta: opts.siguienteEtiqueta || '',
-      showText: true,
-      isBlackout: false,
+    set((state) => {
+      const nextState = {
+        texto,
+        titulo: nuevoTitulo,
+        textoSecundario: opts.textoSecundario || '',
+        tituloSecundario: opts.tituloSecundario || '',
+        etiquetaSeccion: opts.etiquetaSeccion || '',
+        textoConAcordes: opts.textoConAcordes !== undefined ? opts.textoConAcordes : texto,
+        tonoActual: opts.tonoActual || '',
+        siguienteTexto: opts.siguienteTexto || '',
+        siguienteEtiqueta: opts.siguienteEtiqueta || '',
+        showText: true,
+        isBlackout: false,
+      };
+
+      // Registro automático en la bitácora del servicio (sin duplicar elementos consecutivos)
+      const cleanText = String(texto || '').trim();
+      const cleanTitle = String(nuevoTitulo || '').trim();
+      if (cleanText && !opts.omitirBitacora) {
+        const tipo = opts.tipoBitacora || classifyLogCategory(cleanTitle, opts.etiquetaSeccion, opts.tonoActual);
+        const now = Date.now();
+        const prev = state.bitacoraCulto.eventos;
+        const last = prev[prev.length - 1];
+        const isDuplicateSong = tipo === 'alabanza' && cleanTitle && prev.some((e) => e.tipo === 'alabanza' && e.titulo === cleanTitle);
+        const isSameAsLast = last && last.titulo === cleanTitle && last.texto === cleanText;
+
+        if (!isSameAsLast && !isDuplicateSong) {
+          const entry = {
+            id: `${now}-${Math.random().toString(36).slice(2, 6)}`,
+            ts: now,
+            hora: new Date(now).toTimeString().slice(0, 5),
+            tipo,
+            titulo: cleanTitle || cleanText.slice(0, 60),
+            texto: cleanText.slice(0, 600),
+            tono: opts.tonoActual || '',
+          };
+          const eventos = [...prev, entry].slice(-250);
+          const bitacoraCulto = { ...state.bitacoraCulto, eventos };
+          guardarJson(BITACORA_KEY, bitacoraCulto);
+          nextState.bitacoraCulto = bitacoraCulto;
+        }
+      }
+
+      return nextState;
     });
   },
 
@@ -203,6 +300,42 @@ export const useStore = create((set) => ({
 
   toggleBlackout: () => set((state) => ({ isBlackout: !state.isBlackout })),
   toggleText: () => set((state) => ({ showText: !state.showText })),
+
+  // Bitácora del Culto (para Resumen Automático y Exportación en PDF)
+  bitacoraCulto: savedBitacora,
+
+  agregarTranscripcionBitacora: (texto) => set((state) => {
+    const clean = String(texto || '').trim();
+    if (!clean || clean.length < 12) return {};
+    const prev = state.bitacoraCulto.transcripciones || [];
+    if (prev.length > 0 && prev[prev.length - 1].texto === clean) return {};
+    const now = Date.now();
+    const transcripciones = [
+      ...prev,
+      { id: `${now}-${Math.random().toString(36).slice(2, 5)}`, ts: now, hora: new Date(now).toTimeString().slice(0, 5), texto: clean },
+    ].slice(-120);
+    const bitacoraCulto = { ...state.bitacoraCulto, transcripciones };
+    guardarJson(BITACORA_KEY, bitacoraCulto);
+    return { bitacoraCulto };
+  }),
+
+  setNotasResumenBitacora: (notasResumen) => set((state) => {
+    const bitacoraCulto = { ...state.bitacoraCulto, notasResumen: String(notasResumen || '') };
+    guardarJson(BITACORA_KEY, bitacoraCulto);
+    return { bitacoraCulto };
+  }),
+
+  limpiarBitacora: () => {
+    const fresh = {
+      fecha: new Date().toISOString().slice(0, 10),
+      iniciadoEn: Date.now(),
+      eventos: [],
+      transcripciones: [],
+      notasResumen: '',
+    };
+    guardarJson(BITACORA_KEY, fresh);
+    set({ bitacoraCulto: fresh });
+  },
 
   // Lista de Culto / Plan de Servicio con horarios, duración y responsables
   listaCulto: savedSetlist,

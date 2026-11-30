@@ -25,12 +25,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
   listSongs: () => ipcRenderer.invoke('songs/list'),
   saveSongs: (payload) => ipcRenderer.invoke('songs/save', payload),
 
-  // ---------- Imágenes (persistencia real en disco) ----------
-  openImageDialog: () => ipcRenderer.invoke('images/open-dialog'),
+  // ---------- Imágenes y Videos (persistencia real en disco + buscador online) ----------
+  openImageDialog: (opts) => ipcRenderer.invoke('images/open-dialog', opts),
+  importMediaPaths: (payload) => ipcRenderer.invoke('images/import-paths', payload),
   listImages: () => ipcRenderer.invoke('images/list'),
   updateImageMetadata: (metadata) => ipcRenderer.invoke('images/update-metadata', metadata),
   deleteImage: (filename) => ipcRenderer.invoke('images/delete', filename),
   generateImage: (payload) => ipcRenderer.invoke('images/generate', payload),
+  searchOnlineMedia: (query) => ipcRenderer.invoke('images/search-online', query),
+  downloadOnlineMedia: (payload) => ipcRenderer.invoke('images/download-online', payload),
+
+  // ---------- Exportación de Resumen del Culto en PDF ----------
+  exportServicePdf: (payload) => ipcRenderer.invoke('report/export-pdf', payload),
 
   // ---------- Abrir enlaces externos en el navegador ----------
   openExternal: (url) => ipcRenderer.invoke('open-external', url),

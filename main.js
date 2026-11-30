@@ -5,8 +5,11 @@ const { autoUpdater } = require('electron-updater');
 const AdmZip = require('adm-zip');
 const { RemoteServer } = require('./remote-server');
 
-// Extensiones de imagen permitidas (validación de seguridad en respaldos y cargas)
-const ALLOWED_IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp']);
+// Extensiones multimedia permitidas (imágenes y videos en bucle para fondos de proyección)
+const ALLOWED_IMAGE_EXTS = new Set([
+  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp',
+  '.mp4', '.webm', '.mov', '.m4v',
+]);
 
 // Escritura atómica asíncrona: escribe en archivo temporal y renombra,
 // evitando corrupción de JSON ante apagones y sin bloquear el event loop en vivo.
@@ -42,13 +45,13 @@ let mainWindow;
 let projectorWindow;
 let lastProjectorState = null;
 
-// Registra un esquema seguro para servir las imágenes locales al renderer.
+// Registra un esquema seguro para servir las imágenes y videos locales al renderer.
 // Debe ejecutarse antes de app.whenReady().
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'iclvd-img', privileges: { standard: true, secure: true, supportFetchAPI: true } }
+  { scheme: 'iclvd-img', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
 ]);
 
-// Sirve archivos de assets/images/ vía iclvd-img://local/<archivo>
+// Sirve archivos de assets/images/ vía iclvd-img://local/<archivo> (incluye Range para videos)
 function registerImageProtocol() {
   protocol.handle('iclvd-img', async (request) => {
     try {
@@ -60,7 +63,6 @@ function registerImageProtocol() {
       if (!full.startsWith(imagesDir)) {
         return new Response('Forbidden', { status: 403 });
       }
-      const data = await fs.promises.readFile(full);
       const ext = path.extname(full).toLowerCase();
       const mime = {
         '.png': 'image/png',
@@ -70,8 +72,45 @@ function registerImageProtocol() {
         '.webp': 'image/webp',
         '.svg': 'image/svg+xml',
         '.bmp': 'image/bmp',
+        '.mp4': 'video/mp4',
+        '.webm': 'video/webm',
+        '.mov': 'video/quicktime',
+        '.m4v': 'video/mp4',
       }[ext] || 'application/octet-stream';
-      return new Response(data, { headers: { 'Content-Type': mime } });
+
+      const stat = await fs.promises.stat(full);
+      const rangeHeader = request.headers.get('range');
+      if (rangeHeader && mime.startsWith('video/')) {
+        const match = rangeHeader.match(/bytes=(\d*)-(\d*)/);
+        const start = match && match[1] ? parseInt(match[1], 10) : 0;
+        const end = match && match[2] ? Math.min(parseInt(match[2], 10), stat.size - 1) : stat.size - 1;
+        const chunkSize = Math.max(0, end - start + 1);
+        const fh = await fs.promises.open(full, 'r');
+        try {
+          const buf = Buffer.alloc(chunkSize);
+          await fh.read(buf, 0, chunkSize, start);
+          return new Response(buf, {
+            status: 206,
+            headers: {
+              'Content-Type': mime,
+              'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+              'Accept-Ranges': 'bytes',
+              'Content-Length': String(chunkSize),
+            },
+          });
+        } finally {
+          await fh.close();
+        }
+      }
+
+      const data = await fs.promises.readFile(full);
+      return new Response(data, {
+        headers: {
+          'Content-Type': mime,
+          'Accept-Ranges': 'bytes',
+          'Content-Length': String(data.length),
+        },
+      });
     } catch (err) {
       return new Response('Not found', { status: 404 });
     }
@@ -327,26 +366,28 @@ ipcMain.on('update-projector', (_event, data) => {
   }
 });
 
-ipcMain.handle('images/open-dialog', async () => {
-  const res = await dialog.showOpenDialog({
-    properties: ['openFile', 'multiSelections'],
-    filters: [
-      { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'] }
-    ]
-  });
-
-  if (res.canceled || !res.filePaths.length) return [];
-
+async function copyMediaPathsIntoLibrary(filePaths = [], category = 'Papelería') {
+  const metadata = (() => {
+    try { return JSON.parse(fs.readFileSync(metadataFile, 'utf8')) || []; } catch { return []; }
+  })();
   const added = [];
-  const metadata = JSON.parse(fs.readFileSync(metadataFile, 'utf8')) || [];
 
-  for (const fp of res.filePaths) {
+  for (const fp of filePaths) {
     try {
-      const base = path.basename(fp);
-      const unique = `${Date.now()}-${base}`;
+      const ext = path.extname(String(fp || '')).toLowerCase();
+      if (!ALLOWED_IMAGE_EXTS.has(ext)) continue;
+      const base = path.basename(fp).replace(/[^\w.\-áéíóúñÁÉÍÓÚÑ ]+/g, '_');
+      const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 5)}-${base}`;
       const dest = path.join(imagesDir, unique);
       fs.copyFileSync(fp, dest);
-      const entry = { filename: unique, path: dest, category: 'Papelería', tags: [] };
+      const isVideo = ['.mp4', '.webm', '.mov', '.m4v'].includes(ext);
+      const entry = {
+        filename: unique,
+        path: dest,
+        category: category || (isVideo ? 'Videos en Bucle' : 'Papelería'),
+        kind: isVideo ? 'video' : 'image',
+        tags: [],
+      };
       metadata.unshift(entry);
       added.push(entry);
     } catch (err) {
@@ -355,7 +396,187 @@ ipcMain.handle('images/open-dialog', async () => {
   }
 
   await writeFileAtomic(metadataFile, JSON.stringify(metadata, null, 2));
+  return { metadata, added };
+}
+
+ipcMain.handle('images/open-dialog', async (_event, opts) => {
+  const category = (opts && typeof opts === 'object' && opts.category) || 'Papelería';
+  const res = await dialog.showOpenDialog({
+    properties: ['openFile', 'multiSelections'],
+    filters: [
+      { name: 'Imágenes y Videos', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'mp4', 'webm', 'mov', 'm4v'] },
+      { name: 'Solo Imágenes', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'] },
+      { name: 'Videos en Bucle', extensions: ['mp4', 'webm', 'mov', 'm4v'] },
+    ],
+  });
+
+  if (res.canceled || !res.filePaths.length) return [];
+  const { metadata } = await copyMediaPathsIntoLibrary(res.filePaths, category);
   return metadata;
+});
+
+ipcMain.handle('images/import-paths', async (_event, payload) => {
+  try {
+    const filePaths = Array.isArray(payload?.paths) ? payload.paths : [];
+    const category = payload?.category || 'Papelería';
+    if (!filePaths.length) return { ok: false, metadata: [], added: [] };
+    const { metadata, added } = await copyMediaPathsIntoLibrary(filePaths, category);
+    return { ok: true, metadata, added };
+  } catch (err) {
+    return { ok: false, error: err?.message || String(err) };
+  }
+});
+
+// Búsqueda de fondos panorámicos HD libres de derechos (Openverse con respaldo Wikimedia Commons)
+ipcMain.handle('images/search-online', async (_event, rawQuery) => {
+  const q = String(rawQuery || '').trim();
+  if (!q) return { items: [] };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const url = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=28&aspect_ratio=wide&mature=false`;
+    const resp = await fetch(url, {
+      headers: { 'User-Agent': 'Vision-ICLVD/1.3 (https://github.com/diazguifforfdy/proyektor-iclvd-g4)' },
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (resp.ok) {
+      const data = await resp.json();
+      const items = (data.results || [])
+        .filter((r) => r && r.url && /^https?:\/\//i.test(r.url) && ((r.width || 0) >= 800 || !r.width))
+        .slice(0, 24)
+        .map((r) => ({
+          id: String(r.id || r.url),
+          title: String(r.title || 'Fondo HD').slice(0, 80),
+          url: r.url,
+          thumbnail: r.thumbnail || r.url,
+          width: Number(r.width) || 0,
+          height: Number(r.height) || 0,
+          creator: String(r.creator || ''),
+          source: String(r.source || 'openverse'),
+        }));
+      if (items.length > 0) return { items };
+    }
+  } catch (err) {
+    clearTimeout(timer);
+    console.warn('[online-media] Openverse error, intentando Wikimedia:', err?.message || err);
+  }
+
+  // Fallback: Wikimedia Commons API (sin clave)
+  try {
+    const wikiUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(q)}&gsrlimit=20&prop=imageinfo&iiprop=url|size&iiurlwidth=640&format=json`;
+    const resp = await fetch(wikiUrl, { headers: { 'User-Agent': 'Vision-ICLVD/1.3' } });
+    const data = await resp.json();
+    const pages = Object.values(data?.query?.pages || {});
+    const items = pages
+      .map((p) => {
+        const info = p?.imageinfo?.[0];
+        if (!info || !info.url || !/\.(jpe?g|png|webp)$/i.test(info.url)) return null;
+        return {
+          id: String(p.pageid),
+          title: String(p.title || '').replace(/^File:/i, '').replace(/\.[^.]+$/, ''),
+          url: info.url,
+          thumbnail: info.thumburl || info.url,
+          width: Number(info.width) || 0,
+          height: Number(info.height) || 0,
+          creator: 'Wikimedia Commons',
+          source: 'wikimedia',
+        };
+      })
+      .filter(Boolean);
+    return { items };
+  } catch (err) {
+    return { items: [], error: 'Sin conexión a internet o servicio de imágenes no disponible.' };
+  }
+});
+
+ipcMain.handle('images/download-online', async (_event, payload) => {
+  try {
+    const imgUrl = String(payload?.url || '');
+    if (!/^https?:\/\//i.test(imgUrl)) return { error: 'URL de imagen inválida.' };
+    const category = String(payload?.category || 'Fondos Online');
+    const titleSlug = String(payload?.title || 'fondo')
+      .toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 36) || 'fondo';
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    const resp = await fetch(imgUrl, {
+      headers: { 'User-Agent': 'Vision-ICLVD/1.3' },
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!resp.ok) return { error: `HTTP ${resp.status} al descargar la imagen.` };
+
+    const ct = (resp.headers.get('content-type') || '').toLowerCase();
+    const ext = ct.includes('png') ? '.png' : ct.includes('webp') ? '.webp' : '.jpg';
+    const buf = Buffer.from(await resp.arrayBuffer());
+    if (buf.length < 2048) return { error: 'El archivo descargado parece estar vacío o dañado.' };
+
+    const filename = `${Date.now()}-${titleSlug}${ext}`;
+    const dest = path.join(imagesDir, filename);
+    await fs.promises.writeFile(dest, buf);
+
+    const metadata = (() => {
+      try { return JSON.parse(fs.readFileSync(metadataFile, 'utf8')) || []; } catch { return []; }
+    })();
+    const entry = {
+      filename,
+      path: dest,
+      category,
+      kind: 'image',
+      width: Number(payload?.width) || 0,
+      height: Number(payload?.height) || 0,
+      tags: ['online'],
+    };
+    metadata.unshift(entry);
+    await writeFileAtomic(metadataFile, JSON.stringify(metadata, null, 2));
+    return { ok: true, entry, metadata };
+  } catch (err) {
+    return { error: err?.message || String(err) };
+  }
+});
+
+// Exportar Resumen del Culto a PDF nativo A4 (usando BrowserWindow oculta + printToPDF)
+ipcMain.handle('report/export-pdf', async (_event, payload) => {
+  let printWin = null;
+  try {
+    const html = String(payload?.html || '');
+    const defaultFilename = String(payload?.defaultFilename || `Resumen-Culto-${new Date().toISOString().slice(0, 10)}.pdf`);
+    if (!html) return { error: 'Contenido HTML vacío.' };
+
+    const saveRes = await dialog.showSaveDialog(mainWindow, {
+      title: 'Guardar Resumen del Culto (PDF)',
+      defaultPath: defaultFilename,
+      filters: [{ name: 'Documento PDF (*.pdf)', extensions: ['pdf'] }],
+    });
+    if (saveRes.canceled || !saveRes.filePath) return { canceled: true };
+
+    printWin = new BrowserWindow({
+      show: false,
+      width: 900,
+      height: 1200,
+      webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
+    });
+    await printWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    const pdfBuffer = await printWin.webContents.printToPDF({
+      printBackground: true,
+      pageSize: 'A4',
+      margins: { top: 0.4, bottom: 0.4, left: 0.4, right: 0.4 },
+    });
+    await fs.promises.writeFile(saveRes.filePath, pdfBuffer);
+    shell.openPath(saveRes.filePath).catch(() => {});
+    return { ok: true, filePath: saveRes.filePath };
+  } catch (err) {
+    return { error: err?.message || String(err) };
+  } finally {
+    if (printWin && !printWin.isDestroyed()) {
+      try { printWin.close(); } catch {}
+    }
+  }
 });
 
 ipcMain.handle('images/list', async () => {
@@ -722,7 +943,101 @@ ipcMain.handle('open-external', async (event, url) => {
   }
 });
 
-// --- Servidor WiFi Local (Control Remoto Móvil/Tablet + Stage Display con Acordes) ---
+// --- Biblia RVR1960 en caché para consultas rápidas desde el Portal del Pastor (/pastor) ---
+let cachedSpanishBible = null;
+const CANONICAL_BOOKS = [
+  'Génesis','Éxodo','Levítico','Números','Deuteronomio','Josué','Jueces','Rut',
+  '1 Samuel','2 Samuel','1 Reyes','2 Reyes','1 Crónicas','2 Crónicas','Esdras','Nehemías','Ester',
+  'Job','Salmos','Proverbios','Eclesiastés','Cantares','Isaías','Jeremías','Lamentaciones',
+  'Ezequiel','Daniel','Oseas','Joel','Amós','Abdías','Jonás','Miqueas','Nahúm','Habacuc',
+  'Sofonías','Hageo','Zacarías','Malaquías','Mateo','Marcos','Lucas','Juan','Hechos','Romanos',
+  '1 Corintios','2 Corintios','Gálatas','Efesios','Filipenses','Colosenses','1 Tesalonicenses',
+  '2 Tesalonicenses','1 Timoteo','2 Timoteo','Tito','Filemón','Hebreos','Santiago','1 Pedro',
+  '2 Pedro','1 Juan','2 Juan','3 Juan','Judas','Apocalipsis',
+];
+
+function getSpanishBibleMap() {
+  if (cachedSpanishBible) return cachedSpanishBible;
+  try {
+    const biblePath = path.join(__dirname, 'src', 'data', 'biblia', 'RVR1960 - Spanish.json');
+    cachedSpanishBible = JSON.parse(fs.readFileSync(biblePath, 'utf8'));
+  } catch (err) {
+    console.warn('[pastor-bible] No se pudo cargar RVR1960:', err?.message || err);
+    cachedSpanishBible = {};
+  }
+  return cachedSpanishBible;
+}
+
+function normStr(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+}
+
+async function querySpanishBible(op, params = {}) {
+  const map = getSpanishBibleMap();
+  const keys = Object.keys(map);
+  const ordered = [
+    ...CANONICAL_BOOKS.filter((b) => map[b]),
+    ...keys.filter((k) => !CANONICAL_BOOKS.includes(k)),
+  ];
+
+  if (op === 'books') {
+    return ordered.map((book) => ({
+      book,
+      chapters: Object.keys(map[book] || {}).length,
+    }));
+  }
+  if (op === 'chapter') {
+    const bookObj = map[params.book] || map[ordered.find((b) => normStr(b) === normStr(params.book))];
+    if (!bookObj) return [];
+    const chObj = bookObj[String(params.chapter || 1)] || {};
+    return Object.keys(chObj)
+      .sort((a, b) => Number(a) - Number(b))
+      .map((k) => String(chObj[k] || '').trim());
+  }
+  if (op === 'search') {
+    const q = normStr(params.q);
+    if (!q) return [];
+    // Referencia directa tipo "Juan 3:16" o "Salmos 23:1"
+    const refMatch = q.match(/^([1-3]?\s*[a-zñ]+)\s+(\d+)(?:[:.,\s]+(\d+))?$/i);
+    if (refMatch) {
+      const bookQuery = normStr(refMatch[1]);
+      const ch = Number(refMatch[2]);
+      const vs = refMatch[3] ? Number(refMatch[3]) : null;
+      const foundBook = ordered.find((b) => normStr(b) === bookQuery || normStr(b).startsWith(bookQuery));
+      if (foundBook && map[foundBook]?.[String(ch)]) {
+        const chObj = map[foundBook][String(ch)];
+        if (vs && chObj[String(vs)]) {
+          return [{ book: foundBook, chapter: ch, verse: vs, text: String(chObj[String(vs)]).trim() }];
+        }
+        return Object.keys(chObj)
+          .sort((a, b) => Number(a) - Number(b))
+          .slice(0, 25)
+          .map((k) => ({ book: foundBook, chapter: ch, verse: Number(k), text: String(chObj[k]).trim() }));
+      }
+    }
+
+    const tokens = q.split(/\s+/).filter((t) => t.length >= 2);
+    const results = [];
+    for (const book of ordered) {
+      const chapters = map[book] || {};
+      for (const chKey of Object.keys(chapters)) {
+        const verses = chapters[chKey] || {};
+        for (const vKey of Object.keys(verses)) {
+          const text = String(verses[vKey] || '').trim();
+          const nt = normStr(text);
+          if (tokens.every((tok) => nt.includes(tok))) {
+            results.push({ book, chapter: Number(chKey), verse: Number(vKey), text });
+            if (results.length >= 30) return results;
+          }
+        }
+      }
+    }
+    return results;
+  }
+  return [];
+}
+
+// --- Servidor WiFi Local (Control Remoto Móvil/Tablet + Stage Display + Portal del Pastor) ---
 const remoteServer = new RemoteServer({
   onCommand: (cmd) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -734,6 +1049,8 @@ const remoteServer = new RemoteServer({
       mainWindow.webContents.send('remote:clients', clients);
     }
   },
+  queryMensajes: (op, payload) => consultarMensajes(op, payload),
+  queryBible: (op, params) => querySpanishBible(op, params),
 });
 
 ipcMain.handle('remote:start', async (_event, opts) => {

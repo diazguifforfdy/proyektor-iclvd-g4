@@ -130,3 +130,138 @@ export function shortSectionCode(tipo = '', index = 0) {
   }
   return `V${index + 1}`;
 }
+
+// Reconoce un acorde individual sin corchetes (para convertir canciones pegadas de 2 líneas)
+const SINGLE_CHORD_RE = /^(Do|Re|Mi|Fa|Sol|La|Si|[A-G])(#|b)?(m|maj|min|dim|aug|sus|add)?[0-9]*(?:\/(Do|Re|Mi|Fa|Sol|La|Si|[A-G])(#|b)?)?$/;
+
+/**
+ * Determina si una línea contiene únicamente acordes separados por espacios
+ * (formato clásico de LaCuerda / CifraClub: "G       D/F#     Em7   C").
+ */
+export function isChordOnlyLine(line) {
+  const trimmed = String(line || '').trim();
+  if (!trimmed) return false;
+  // Si ya usa corchetes ChordPro, no la tratamos como línea suelta
+  if (trimmed.includes('[') && trimmed.includes(']')) return false;
+  // Ignorar encabezados de sección (CORO:, ESTROFA 1:, etc.)
+  if (/^(coro|estrofa|verso|puente|pre-?coro|intro|final|outro)\b/i.test(trimmed)) return false;
+
+  const tokens = trimmed.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return false;
+
+  let chordCount = 0;
+  for (const tok of tokens) {
+    // Limpiar paréntesis o barras decorativas ej. "(G)" o "|D|"
+    const clean = tok.replace(/^[|(]+|[|),.:]+$/g, '');
+    if (!clean) continue;
+    if (SINGLE_CHORD_RE.test(clean)) {
+      chordCount += 1;
+    } else {
+      return false;
+    }
+  }
+  // Una sola letra "A" o "E" suelta puede ser preposición/conjunción si no tiene espacios antes;
+  // si hay 1 token y es solo "A" o "E", solo lo aceptamos si hay espacios de alineación o es acorde compuesto.
+  if (tokens.length === 1 && /^[AE]$/.test(tokens[0]) && !/^\s+/.test(String(line))) {
+    return false;
+  }
+  return chordCount > 0;
+}
+
+/**
+ * Convierte texto con acordes en la línea superior (formato 2 líneas)
+ * a formato ChordPro preciso:
+ *   "G          C        D"
+ *   "Santo, Santo, Santo Señor"
+ *   -> "[G]Santo, San[C]to, Santo [D]Señor"
+ */
+export function convertTwoLineChordsToChordPro(text) {
+  if (!text) return '';
+  const lines = String(text).replace(/\r\n/g, '\n').split('\n');
+  const out = [];
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const nextLine = i + 1 < lines.length ? lines[i + 1] : null;
+
+    if (isChordOnlyLine(line)) {
+      // Extrae cada acorde junto a su columna (índice de carácter)
+      const chords = [];
+      const tokenRe = /\S+/g;
+      let m;
+      while ((m = tokenRe.exec(line)) !== null) {
+        const clean = m[0].replace(/^[|(]+|[|),.:]+$/g, '');
+        if (clean && SINGLE_CHORD_RE.test(clean)) {
+          chords.push({ chord: clean, col: m.index });
+        }
+      }
+
+      if (nextLine !== null && nextLine.trim() !== '' && !isChordOnlyLine(nextLine)) {
+        // Fusionar acordes sobre la línea de letra siguiente respetando la columna exacta
+        let merged = nextLine;
+        // Insertar de derecha a izquierda para no desplazar índices anteriores
+        for (let c = chords.length - 1; c >= 0; c -= 1) {
+          const { chord, col } = chords[c];
+          if (col >= merged.length) {
+            merged = `${merged}${merged.endsWith(' ') ? '' : ' '}[${chord}]`;
+          } else {
+            merged = `${merged.slice(0, col)}[${chord}]${merged.slice(col)}`;
+          }
+        }
+        out.push(merged);
+        i += 1; // saltamos la línea de letra ya fusionada
+      } else {
+        // Línea solo instrumental (intro/interludio): envolver en corchetes
+        out.push(chords.map((c) => `[${c.chord}]`).join(' '));
+      }
+    } else {
+      out.push(line);
+    }
+  }
+
+  return out.join('\n');
+}
+
+/**
+ * Devuelve la paleta de acordes diatónicos recomendados para una tonalidad dada
+ * (ej. "G" -> ["G", "Am", "Bm", "C", "D", "Em", "D/F#", "G7", "Cmaj7"]).
+ */
+export function getDiatonicChordsForKey(key = 'C', notation = 'en') {
+  const parsed = parseRootAndRest(String(key || 'C').trim());
+  const rootIdx = parsed ? parsed.index : 0;
+  const isMinor = parsed ? /^m(?!aj)/i.test(parsed.rest) : false;
+  const preferFlat = parsed ? parsed.preferFlat || [5, 10, 3, 8, 1].includes(rootIdx) : false;
+
+  // Grados mayores (I, ii, iii, IV, V, vi, V/7, IVmaj7) o menores (i, III, iv, v, VI, VII, V7)
+  const intervals = isMinor
+    ? [
+        { deg: 0, suf: 'm' },
+        { deg: 3, suf: '' },
+        { deg: 5, suf: 'm' },
+        { deg: 7, suf: 'm' },
+        { deg: 7, suf: '7' },
+        { deg: 8, suf: '' },
+        { deg: 10, suf: '' },
+        { deg: 2, suf: 'dim' },
+      ]
+    : [
+        { deg: 0, suf: '' },
+        { deg: 2, suf: 'm' },
+        { deg: 4, suf: 'm' },
+        { deg: 5, suf: '' },
+        { deg: 7, suf: '' },
+        { deg: 9, suf: 'm' },
+        { deg: 7, suf: '7' },
+        { deg: 5, suf: 'maj7' },
+      ];
+
+  const chords = intervals.map(({ deg, suf }) => `${indexToNote(rootIdx + deg, preferFlat, notation)}${suf}`);
+  // Añade un acorde de paso con bajo (V/7 ej. D/F# en G)
+  if (!isMinor) {
+    const five = indexToNote(rootIdx + 7, preferFlat, notation);
+    const seven = indexToNote(rootIdx + 11, preferFlat, notation);
+    chords.push(`${five}/${seven}`);
+  }
+  return Array.from(new Set(chords));
+}
+

@@ -445,52 +445,78 @@ export default function SettingsDrawer({
               </div>
 
               {remoteStatus?.running && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {/* QR 1: Control Remoto Operador / Pastor */}
-                  <div className="bg-zinc-800/40 border border-emerald-500/25 rounded-xl p-4 flex flex-col items-center text-center gap-3">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
-                      🎛️ Control Remoto (Operador / Pastor)
-                    </span>
-                    {remoteStatus.qrRemoteSvg && (
-                      <div
-                        className="bg-white p-2 rounded-xl shadow-lg"
-                        dangerouslySetInnerHTML={{ __html: remoteStatus.qrRemoteSvg }}
-                      />
-                    )}
-                    <div className="w-full flex items-center gap-1.5 bg-zinc-950 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs font-mono text-emerald-200">
-                      <span className="truncate flex-1">{remoteStatus.remoteUrl}</span>
-                      <button
-                        type="button"
-                        onClick={() => copyText('remote', remoteStatus.remoteUrl)}
-                        className="text-zinc-400 hover:text-white shrink-0"
-                        title="Copiar enlace"
-                      >
-                        {copiedKey === 'remote' ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
-                      </button>
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {/* QR 1: Control Remoto Operador */}
+                    <div className="bg-zinc-800/40 border border-emerald-500/25 rounded-xl p-4 flex flex-col items-center text-center gap-3">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                        🎛️ Control Remoto & Pantalla Completa
+                      </span>
+                      {remoteStatus.qrRemoteSvg && (
+                        <div
+                          className="bg-white p-2 rounded-xl shadow-lg"
+                          dangerouslySetInnerHTML={{ __html: remoteStatus.qrRemoteSvg }}
+                        />
+                      )}
+                      <div className="w-full flex items-center gap-1.5 bg-zinc-950 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs font-mono text-emerald-200">
+                        <span className="truncate flex-1">{remoteStatus.remoteUrl}</span>
+                        <button
+                          type="button"
+                          onClick={() => copyText('remote', remoteStatus.remoteUrl)}
+                          className="text-zinc-400 hover:text-white shrink-0"
+                          title="Copiar enlace"
+                        >
+                          {copiedKey === 'remote' ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                        </button>
+                      </div>
                     </div>
-                  </div>
 
-                  {/* QR 2: Atril de Músicos / Stage Display */}
-                  <div className="bg-zinc-800/40 border border-amber-500/25 rounded-xl p-4 flex flex-col items-center text-center gap-3">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
-                      🎸 Atril / Stage Display (Acordes)
-                    </span>
-                    {remoteStatus.qrStageSvg && (
-                      <div
-                        className="bg-white p-2 rounded-xl shadow-lg"
-                        dangerouslySetInnerHTML={{ __html: remoteStatus.qrStageSvg }}
-                      />
-                    )}
-                    <div className="w-full flex items-center gap-1.5 bg-zinc-950 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs font-mono text-amber-200">
-                      <span className="truncate flex-1">{remoteStatus.stageUrl}</span>
-                      <button
-                        type="button"
-                        onClick={() => copyText('stage', remoteStatus.stageUrl)}
-                        className="text-zinc-400 hover:text-white shrink-0"
-                        title="Copiar enlace"
-                      >
-                        {copiedKey === 'stage' ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
-                      </button>
+                    {/* QR 2: Atril de Músicos / Stage Display */}
+                    <div className="bg-zinc-800/40 border border-amber-500/25 rounded-xl p-4 flex flex-col items-center text-center gap-3">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                        🎸 Atril / Músicos (Acordes Fullscreen)
+                      </span>
+                      {remoteStatus.qrStageSvg && (
+                        <div
+                          className="bg-white p-2 rounded-xl shadow-lg"
+                          dangerouslySetInnerHTML={{ __html: remoteStatus.qrStageSvg }}
+                        />
+                      )}
+                      <div className="w-full flex items-center gap-1.5 bg-zinc-950 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs font-mono text-amber-200">
+                        <span className="truncate flex-1">{remoteStatus.stageUrl}</span>
+                        <button
+                          type="button"
+                          onClick={() => copyText('stage', remoteStatus.stageUrl)}
+                          className="text-zinc-400 hover:text-white shrink-0"
+                          title="Copiar enlace"
+                        >
+                          {copiedKey === 'stage' ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* QR 3: Portal del Pastor (Mensajes + Biblia -> Orden del Servicio) */}
+                    <div className="bg-zinc-800/40 border border-sky-500/25 rounded-xl p-4 flex flex-col items-center text-center gap-3">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-sky-300">
+                        📖 Portal del Pastor (Mensajes y Biblia)
+                      </span>
+                      {remoteStatus.qrPastorSvg && (
+                        <div
+                          className="bg-white p-2 rounded-xl shadow-lg"
+                          dangerouslySetInnerHTML={{ __html: remoteStatus.qrPastorSvg }}
+                        />
+                      )}
+                      <div className="w-full flex items-center gap-1.5 bg-zinc-950 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs font-mono text-sky-200">
+                        <span className="truncate flex-1">{remoteStatus.pastorUrl}</span>
+                        <button
+                          type="button"
+                          onClick={() => copyText('pastor', remoteStatus.pastorUrl)}
+                          className="text-zinc-400 hover:text-white shrink-0"
+                          title="Copiar enlace del Portal del Pastor"
+                        >
+                          {copiedKey === 'pastor' ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -498,16 +524,16 @@ export default function SettingsDrawer({
                   <div className="bg-zinc-800/40 border border-zinc-800 rounded-xl p-4 flex flex-col gap-3">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-300">
-                        Dispositivos Conectados
+                        Dispositivos Conectados en Vivo
                       </span>
                       <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] font-bold">
                         {(remoteStatus.clients || []).length}
                       </span>
                     </div>
-                    <div className="flex-1 space-y-2 overflow-y-auto max-h-44 custom-scrollbar">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-36 overflow-y-auto custom-scrollbar">
                       {(remoteStatus.clients || []).length === 0 ? (
-                        <div className="text-xs text-zinc-500 italic py-6 text-center">
-                          Escanea cualquiera de los códigos QR con la cámara de un celular o tablet conectado al mismo WiFi.
+                        <div className="col-span-full text-xs text-zinc-500 italic py-4 text-center">
+                          Escanea cualquiera de los 3 códigos QR con un celular, tablet o laptop conectado al mismo WiFi.
                         </div>
                       ) : (
                         (remoteStatus.clients || []).map((c) => (

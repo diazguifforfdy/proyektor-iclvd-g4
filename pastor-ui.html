@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#070a0f" />
+  <title>Vision ICLVD · Portal del Pastor</title>
+  <style>
+    :root {
+      --bg: #070a0f;
+      --surface: #0e141f;
+      --surface-2: #151d2c;
+      --border: rgba(255,255,255,0.09);
+      --text: #f4f7fa;
+      --muted: #8b9bb4;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --sky: #38bdf8;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;
+      min-height: 100dvh;
+    }
+    .app { max-width: 980px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; padding-bottom: 76px; }
+    header {
+      position: sticky; top: 0; z-index: 30;
+      background: rgba(7,10,15,0.94); backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .dot { width: 10px; height: 10px; border-radius: 99px; background: var(--emerald); box-shadow: 0 0 10px var(--emerald); }
+    .dot.off { background: #ef4444; box-shadow: 0 0 10px #ef4444; }
+    .title { font-size: 14px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+    .sub { font-size: 11px; color: var(--muted); }
+    .hdr-link {
+      text-decoration: none; font-size: 11px; font-weight: 700; color: #a7f3d0;
+      background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.35);
+      padding: 6px 10px; border-radius: 10px;
+    }
+    main { flex: 1; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 16px; }
+    .label { font-size: 10px; font-weight: 800; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+    input, select, textarea {
+      width: 100%; background: #070a0f; border: 1px solid var(--border); color: #fff;
+      border-radius: 12px; padding: 11px 14px; font-size: 14px; outline: none; font-family: inherit;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--emerald); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .btn {
+      appearance: none; border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+      border-radius: 12px; padding: 10px 14px; font-size: 13px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn-primary { background: linear-gradient(135deg, #059669, #0d9488); border-color: rgba(110,231,183,0.35); color: #fff; }
+    .btn-amber { background: rgba(245,158,11,0.18); border-color: rgba(245,158,11,0.45); color: #fcd34d; }
+    .btn-sky { background: rgba(56,189,248,0.16); border-color: rgba(56,189,248,0.4); color: #7dd3fc; }
+    .btn-sm { padding: 7px 11px; font-size: 11px; border-radius: 9px; }
+
+    .list { display: flex; flex-direction: column; gap: 8px; max-height: 55vh; overflow-y: auto; }
+    .item {
+      background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+      border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .item-title { font-weight: 700; font-size: 14px; color: #f8fafc; }
+    .item-meta { font-size: 11px; color: var(--muted); }
+    .item-body { font-size: 13.5px; line-height: 1.5; color: #cbd5e1; white-space: pre-wrap; }
+    mark { background: rgba(250,204,21,0.28); color: #fef08a; border-radius: 4px; padding: 0 3px; }
+
+    nav.bottom {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
+      background: rgba(11,15,23,0.96); backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border); display: flex; justify-content: center;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .bottom-inner { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; max-width: 980px; }
+    .tab-btn {
+      background: transparent; border: none; color: var(--muted);
+      padding: 11px 6px 9px; font-size: 11px; font-weight: 700;
+      display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;
+    }
+    .tab-btn.active { color: var(--emerald); }
+    .hidden { display: none !important; }
+    .toast {
+      position: fixed; top: 68px; left: 50%; transform: translateX(-50%); z-index: 80;
+      background: #111827; border: 1px solid rgba(16,185,129,0.5); color: #a7f3d0;
+      padding: 10px 18px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      display: none; box-shadow: 0 12px 30px rgba(0,0,0,0.55);
+    }
+    .badge { font-size: 10px; font-weight: 800; text-transform: uppercase; padding: 2px 7px; border-radius: 99px; background: rgba(245,158,11,0.18); color: #fcd34d; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <span id="dot" class="dot"></span>
+        <div>
+          <div class="title">Portal del Pastor · Vision ICLVD</div>
+          <div id="connText" class="sub">Conectado a cabina por WiFi local</div>
+        </div>
+      </div>
+      <div class="row">
+        <a href="/?mode=atril" class="hdr-link">📺 Pantalla Completa</a>
+        <a href="/" class="hdr-link">🎛️ Remoto</a>
+      </div>
+    </header>
+
+    <main>
+      <!-- ==================== TAB 1: MENSAJES (SERMONES) ==================== -->
+      <section id="sec-mensajes" class="card">
+        <div class="label">
+          <span>📜 Buscador de Mensajes (Catálogo Completo)</span>
+          <span id="msgCount" style="color:var(--emerald);">Cargando...</span>
+        </div>
+        <div class="row" style="margin-bottom:12px;">
+          <input id="msgQuery" type="text" placeholder="Buscar por título, frase o palabra clave en los mensajes..." style="flex:1;min-width:200px;" />
+          <button class="btn btn-primary" onclick="searchMensajes()">Buscar</button>
+          <button id="btnBackMsgList" class="btn hidden" onclick="closeSermon()">← Volver</button>
+        </div>
+
+        <div id="sermonReader" class="hidden">
+          <div class="row" style="justify-content:space-between;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--border);">
+            <div>
+              <div id="readerTitle" class="item-title"></div>
+              <div id="readerMeta" class="item-meta"></div>
+            </div>
+            <button class="btn btn-amber btn-sm" onclick="addWholeSermonToOrder()">+ Agregar sermón al Orden</button>
+          </div>
+          <div id="readerParagraphs" class="list"></div>
+        </div>
+
+        <div id="msgResults" class="list">
+          <div class="item-meta" style="text-align:center;padding:24px;">
+            Escribe una frase o abre un sermón para revisarlo y enviarlo al orden del servicio.
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: BIBLIA ==================== -->
+      <section id="sec-biblia" class="card hidden">
+        <div class="label">
+          <span>📖 Biblia · Revisar y enviar al Orden del Servicio</span>
+        </div>
+        <div class="row" style="margin-bottom:10px;">
+          <input id="bibleQuery" type="text" placeholder="Buscar cita o palabra (ej. Juan 3:16, fe, esperanza)..." style="flex:1;min-width:180px;" />
+          <button class="btn btn-sky" onclick="searchBible()">Buscar</button>
+        </div>
+        <div class="row" style="margin-bottom:12px;">
+          <select id="bibleBook" onchange="onBookChange()" style="flex:1;min-width:160px;"></select>
+          <select id="bibleChapter" onchange="loadBibleChapter()" style="width:120px;"></select>
+        </div>
+        <div id="bibleVerses" class="list"></div>
+      </section>
+
+      <!-- ==================== TAB 3: NOTA / PUNTO DE PREDICACIÓN ==================== -->
+      <section id="sec-nota" class="card hidden">
+        <div class="label">
+          <span>✍️ Agregar Punto o Nota de Predicación a Cabina</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <input id="noteTitle" type="text" placeholder="Título del punto (ej. Punto 1: La Fe que Vence)" />
+          <textarea id="noteBody" rows="5" placeholder="Escribe el texto, cita o indicación que deseas mostrar o dejar listo en la Lista de Culto..."></textarea>
+          <div class="row">
+            <button class="btn btn-amber" onclick="sendPastorNote(false)">+ Agregar a la Lista de Culto</button>
+            <button class="btn btn-primary" onclick="sendPastorNote(true)">⚡ Proyectar en Pantalla Ahora</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: ORDEN DEL SERVICIO EN VIVO ==================== -->
+      <section id="sec-orden" class="card hidden">
+        <div class="label">
+          <span id="orderTitle">🗓️ Orden del Servicio Actual</span>
+          <span id="orderCount" style="color:var(--emerald);">0 ítems</span>
+        </div>
+        <div id="orderList" class="list"></div>
+      </section>
+    </main>
+
+    <nav class="bottom">
+      <div class="bottom-inner">
+        <button id="tb-mensajes" class="tab-btn active" onclick="showTab('mensajes')">
+          <span style="font-size:18px;">📜</span><span>Mensajes</span>
+        </button>
+        <button id="tb-biblia" class="tab-btn" onclick="showTab('biblia')">
+          <span style="font-size:18px;">📖</span><span>Biblia</span>
+        </button>
+        <button id="tb-nota" class="tab-btn" onclick="showTab('nota')">
+          <span style="font-size:18px;">✍️</span><span>Notas</span>
+        </button>
+        <button id="tb-orden" class="tab-btn" onclick="showTab('orden')">
+          <span style="font-size:18px;">🗓️</span><span>Orden</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let savedPin = localStorage.getItem('iclvd_remote_pin') || '';
+    let activeSermon = null;
+    let bibleBooksMeta = [];
+    let liveState = { setlist: [], planServicio: {} };
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(window.__t);
+      window.__t = setTimeout(() => { el.style.display = 'none'; }, 2600);
+    }
+
+    function showTab(tab) {
+      ['mensajes', 'biblia', 'nota', 'orden'].forEach((t) => {
+        document.getElementById('sec-' + t).classList.toggle('hidden', t !== tab);
+        document.getElementById('tb-' + t).classList.toggle('active', t === tab);
+      });
+    }
+
+    async function sendCommand(action, payload) {
+      const headers = { 'Content-Type': 'application/json' };
+      if (savedPin) headers['X-ICLVD-Pin'] = savedPin;
+      const resp = await fetch('/api/command', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ action, payload }),
+      });
+      if (resp.status === 401) {
+        const pin = prompt('Ingresa el PIN configurado en Vision ICLVD:');
+        if (pin) {
+          savedPin = pin.trim();
+          localStorage.setItem('iclvd_remote_pin', savedPin);
+          return sendCommand(action, payload);
+        }
+        return false;
+      }
+      const data = await resp.json();
+      if (!data.ok) {
+        showToast(data.error || 'No se pudo enviar a cabina.');
+        return false;
+      }
+      return true;
+    }
+
+    // ==================== MENSAJES ====================
+    async function loadMensajesInitial() {
+      try {
+        const res = await fetch('/api/mensajes/list');
+        const data = await res.json();
+        const items = Array.isArray(data.items) ? data.items : [];
+        document.getElementById('msgCount').textContent = items.length ? `${items.length} mensajes` : 'Sin DB';
+        renderMensajesList(items.slice(0, 60));
+      } catch {
+        document.getElementById('msgCount').textContent = 'No disponible';
+      }
+    }
+
+    async function searchMensajes() {
+      const q = document.getElementById('msgQuery').value.trim();
+      closeSermon();
+      if (!q) return loadMensajesInitial();
+      document.getElementById('msgResults').innerHTML = '<div class="item-meta" style="text-align:center;padding:20px;">Buscando en todos los mensajes...</div>';
+      try {
+        const res = await fetch('/api/mensajes/search?q=' + encodeURIComponent(q));
+        const data = await res.json();
+        const items = Array.isArray(data.items) ? data.items : [];
+        renderMensajesList(items);
+      } catch {
+        document.getElementById('msgResults').innerHTML = '<div class="item-meta" style="text-align:center;padding:20px;">Error consultando mensajes.</div>';
+      }
+    }
+
+    function renderMensajesList(items) {
+      const el = document.getElementById('msgResults');
+      if (!items.length) {
+        el.innerHTML = '<div class="item-meta" style="text-align:center;padding:20px;">Sin resultados.</div>';
+        return;
+      }
+      el.innerHTML = items.map((m) => {
+        const id = m.mensaje_id || m.id;
+        const snippet = m.snippet
+          ? escapeHtml(m.snippet).replace(/\[\[/g, '<mark>').replace(/\]\]/g, '</mark>')
+          : '';
+        return `
+          <div class="item">
+            <div class="row" style="justify-content:space-between;">
+              <div>
+                <div class="item-title">${escapeHtml(m.codigo || '')} ${escapeHtml(m.titulo || 'Sin título')}</div>
+                <div class="item-meta">${escapeHtml(m.fecha || '')} ${m.lugar ? '· ' + escapeHtml(m.lugar) : ''} ${m.numero ? '· Párr. ' + m.numero : ''}</div>
+              </div>
+              <button class="btn btn-sm btn-sky" onclick="openSermon(${Number(id)}, ${m.numero ? Number(m.numero) : 'null'})">Abrir</button>
+            </div>
+            ${snippet ? `<div class="item-body">${snippet}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function openSermon(id, targetNum) {
+      document.getElementById('msgResults').classList.add('hidden');
+      document.getElementById('sermonReader').classList.remove('hidden');
+      document.getElementById('btnBackMsgList').classList.remove('hidden');
+      document.getElementById('readerParagraphs').innerHTML = '<div class="item-meta" style="padding:20px;text-align:center;">Cargando sermón...</div>';
+
+      try {
+        const res = await fetch('/api/mensajes/content?id=' + encodeURIComponent(id));
+        const data = await res.json();
+        activeSermon = data;
+        const m = data.mensaje || {};
+        const pars = Array.isArray(data.parrafos) ? data.parrafos : [];
+        document.getElementById('readerTitle').textContent = `${m.codigo || ''} ${m.titulo || ''}`.trim();
+        document.getElementById('readerMeta').textContent = `${m.fecha || ''} · ${m.lugar || ''} · ${pars.length} párrafos`;
+        document.getElementById('readerParagraphs').innerHTML = pars.map((p, idx) => `
+          <div id="parr-${p.numero}" class="item" style="${targetNum === p.numero ? 'border-color:#f59e0b;background:rgba(245,158,11,0.08);' : ''}">
+            <div class="row" style="justify-content:space-between;">
+              <span class="badge">Párrafo ${p.numero}</span>
+              <div class="row">
+                <button class="btn btn-sm btn-amber" onclick="queueSermonParagraph(${idx})">+ Lista Culto</button>
+                <button class="btn btn-sm btn-primary" onclick="projectSermonParagraph(${idx})">Proyectar</button>
+              </div>
+            </div>
+            <div class="item-body">${escapeHtml(p.texto)}</div>
+          </div>
+        `).join('');
+        if (targetNum) {
+          const target = document.getElementById('parr-' + targetNum);
+          if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      } catch {
+        document.getElementById('readerParagraphs').innerHTML = '<div class="item-meta">No se pudo cargar este mensaje.</div>';
+      }
+    }
+
+    function closeSermon() {
+      document.getElementById('sermonReader').classList.add('hidden');
+      document.getElementById('btnBackMsgList').classList.add('hidden');
+      document.getElementById('msgResults').classList.remove('hidden');
+    }
+
+    async function queueSermonParagraph(idx) {
+      if (!activeSermon || !activeSermon.parrafos[idx]) return;
+      const m = activeSermon.mensaje || {};
+      const p = activeSermon.parrafos[idx];
+      const titulo = `${m.codigo || ''} ${m.titulo || ''} (Párr. ${p.numero})`.trim();
+      const ok = await sendCommand('add-to-setlist', {
+        tipo: 'mensaje',
+        titulo,
+        subtitulo: 'Agregado por Pastor',
+        responsable: 'Pastor',
+        texto: p.texto,
+        notas: `Párrafo ${p.numero}`,
+      });
+      if (ok) showToast(`Agregado a Lista de Culto: Párr. ${p.numero}`);
+    }
+
+    async function projectSermonParagraph(idx) {
+      if (!activeSermon || !activeSermon.parrafos[idx]) return;
+      const m = activeSermon.mensaje || {};
+      const p = activeSermon.parrafos[idx];
+      const titulo = `${m.codigo || ''} ${m.titulo || ''} (Párr. ${p.numero})`.trim();
+      const ok = await sendCommand('pastor-project', {
+        titulo,
+        texto: p.texto,
+        etiquetaSeccion: `Párr. ${p.numero}`,
+      });
+      if (ok) showToast(`Proyectando Párr. ${p.numero}`);
+    }
+
+    async function addWholeSermonToOrder() {
+      if (!activeSermon?.mensaje) return;
+      const m = activeSermon.mensaje;
+      const ok = await sendCommand('add-to-setlist', {
+        tipo: 'mensaje',
+        titulo: `${m.codigo || ''} ${m.titulo || ''}`.trim(),
+        subtitulo: `${m.fecha || ''} · Pastor`,
+        responsable: 'Pastor',
+        mensajeId: m.id,
+        duracionMin: 40,
+      });
+      if (ok) showToast('Mensaje agregado al Orden del Servicio');
+    }
+
+    // ==================== BIBLIA ====================
+    async function loadBibleBooks() {
+      try {
+        const res = await fetch('/api/biblia/books');
+        const data = await res.json();
+        bibleBooksMeta = Array.isArray(data.books) ? data.books : [];
+        const sel = document.getElementById('bibleBook');
+        sel.innerHTML = bibleBooksMeta.map((b) => `<option value="${escapeHtml(b.book)}">${escapeHtml(b.book)}</option>`).join('');
+        if (bibleBooksMeta.length) onBookChange();
+      } catch {}
+    }
+
+    function onBookChange() {
+      const bookName = document.getElementById('bibleBook').value;
+      const meta = bibleBooksMeta.find((b) => b.book === bookName);
+      const chSel = document.getElementById('bibleChapter');
+      const count = meta ? meta.chapters : 1;
+      chSel.innerHTML = Array.from({ length: count }, (_, i) => `<option value="${i + 1}">Cap. ${i + 1}</option>`).join('');
+      loadBibleChapter();
+    }
+
+    async function loadBibleChapter() {
+      const book = document.getElementById('bibleBook').value;
+      const chapter = document.getElementById('bibleChapter').value;
+      if (!book) return;
+      const res = await fetch(`/api/biblia/chapter?book=${encodeURIComponent(book)}&chapter=${encodeURIComponent(chapter)}`);
+      const data = await res.json();
+      const verses = Array.isArray(data.verses) ? data.verses : [];
+      renderBibleVerses(verses.map((text, idx) => ({
+        book, chapter: Number(chapter), verse: idx + 1, text
+      })));
+    }
+
+    async function searchBible() {
+      const q = document.getElementById('bibleQuery').value.trim();
+      if (!q) return loadBibleChapter();
+      const res = await fetch('/api/biblia/search?q=' + encodeURIComponent(q));
+      const data = await res.json();
+      renderBibleVerses(Array.isArray(data.items) ? data.items : []);
+    }
+
+    let currentBibleList = [];
+    function renderBibleVerses(items) {
+      currentBibleList = items;
+      const el = document.getElementById('bibleVerses');
+      if (!items.length) {
+        el.innerHTML = '<div class="item-meta" style="text-align:center;padding:20px;">Sin versículos encontrados.</div>';
+        return;
+      }
+      el.innerHTML = items.map((v, idx) => `
+        <div class="item">
+          <div class="row" style="justify-content:space-between;">
+            <span class="item-title" style="color:#7dd3fc;">${escapeHtml(v.book)} ${v.chapter}:${v.verse}</span>
+            <div class="row">
+              <button class="btn btn-sm btn-amber" onclick="queueVerse(${idx})">+ Lista Culto</button>
+              <button class="btn btn-sm btn-primary" onclick="projectVerse(${idx})">Proyectar</button>
+            </div>
+          </div>
+          <div class="item-body">${escapeHtml(v.text)}</div>
+        </div>
+      `).join('');
+    }
+
+    async function queueVerse(idx) {
+      const v = currentBibleList[idx];
+      if (!v) return;
+      const ref = `${v.book} ${v.chapter}:${v.verse}`;
+      const ok = await sendCommand('add-to-setlist', {
+        tipo: 'biblia',
+        titulo: ref,
+        subtitulo: 'Agregado por Pastor',
+        responsable: 'Pastor',
+        book: v.book,
+        chapter: v.chapter,
+        verse: v.verse,
+        texto: v.text,
+      });
+      if (ok) showToast(`Agregado a Lista de Culto: ${ref}`);
+    }
+
+    async function projectVerse(idx) {
+      const v = currentBibleList[idx];
+      if (!v) return;
+      const ref = `${v.book} ${v.chapter}:${v.verse}`;
+      const ok = await sendCommand('pastor-project', {
+        titulo: ref,
+        texto: v.text,
+        etiquetaSeccion: 'BIBLIA',
+      });
+      if (ok) showToast(`Proyectando ${ref}`);
+    }
+
+    // ==================== NOTAS DEL PASTOR ====================
+    async function sendPastorNote(projectNow) {
+      const title = document.getElementById('noteTitle').value.trim();
+      const body = document.getElementById('noteBody').value.trim();
+      if (!title && !body) {
+        showToast('Escribe un título o texto primero.');
+        return;
+      }
+      if (projectNow) {
+        const ok = await sendCommand('pastor-project', {
+          titulo: title || 'Palabra del Pastor',
+          texto: body || title,
+          etiquetaSeccion: 'PASTOR',
+        });
+        if (ok) showToast('Proyectado en pantalla');
+      } else {
+        const ok = await sendCommand('add-to-setlist', {
+          tipo: 'evento',
+          titulo: title || body.slice(0, 48),
+          subtitulo: 'Nota del Pastor',
+          responsable: 'Pastor',
+          texto: body || title,
+          notas: body.slice(0, 120),
+          duracionMin: 5,
+        });
+        if (ok) {
+          document.getElementById('noteTitle').value = '';
+          document.getElementById('noteBody').value = '';
+          showToast('Agregado al Orden del Servicio en cabina');
+        }
+      }
+    }
+
+    // ==================== ORDEN DEL SERVICIO (SSE) ====================
+    function renderOrder() {
+      const setlist = Array.isArray(liveState.setlist) ? liveState.setlist : [];
+      document.getElementById('orderTitle').textContent = '🗓️ ' + (liveState.planServicio?.nombreServicio || 'Orden del Servicio');
+      document.getElementById('orderCount').textContent = `${setlist.length} ítems`;
+      const el = document.getElementById('orderList');
+      if (!setlist.length) {
+        el.innerHTML = '<div class="item-meta" style="text-align:center;padding:24px;">La lista de culto está vacía. Agrega versículos, mensajes o puntos desde las pestañas.</div>';
+        return;
+      }
+      el.innerHTML = setlist.map((it, idx) => `
+        <div class="item">
+          <div class="row" style="justify-content:space-between;">
+            <div>
+              <div class="item-title">${idx + 1}. ${escapeHtml(it.titulo)}</div>
+              <div class="item-meta">${escapeHtml(it.tipo || '')} ${it.responsable ? '· ' + escapeHtml(it.responsable) : ''} ${it.subtitulo ? '· ' + escapeHtml(it.subtitulo) : ''}</div>
+            </div>
+            <button class="btn btn-sm btn-primary" onclick="sendCommand('select-setlist', { id: '${escapeHtml(it.id)}', index: ${idx} })">Proyectar</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function connectSSE() {
+      const es = new EventSource('/api/events?role=pastor');
+      es.addEventListener('open', () => {
+        document.getElementById('dot').classList.remove('off');
+        document.getElementById('connText').textContent = 'Conectado en vivo con cabina';
+      });
+      es.addEventListener('state', (ev) => {
+        try {
+          liveState = JSON.parse(ev.data);
+          renderOrder();
+        } catch {}
+      });
+      es.addEventListener('error', () => {
+        document.getElementById('dot').classList.add('off');
+        document.getElementById('connText').textContent = 'Reconectando con cabina...';
+      });
+    }
+
+    document.getElementById('msgQuery').addEventListener('keydown', (e) => { if (e.key === 'Enter') searchMensajes(); });
+    document.getElementById('bibleQuery').addEventListener('keydown', (e) => { if (e.key === 'Enter') searchBible(); });
+
+    loadMensajesInitial();
+    loadBibleBooks();
+    connectSSE();
+  </script>
+</body>
+</html>

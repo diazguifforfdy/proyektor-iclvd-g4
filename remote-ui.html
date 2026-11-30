@@ -197,6 +197,55 @@
       display: none; box-shadow: 0 12px 30px rgba(0,0,0,0.5);
     }
     .hidden { display: none !important; }
+
+    /* Pantalla Completa (Modo Atril / Monitor de Escenario para Tablets y Celulares) */
+    .fs-overlay {
+      position: fixed; inset: 0; z-index: 100;
+      background: radial-gradient(circle at 50% 25%, #0b1623 0%, #020408 82%);
+      color: #fff; display: none; flex-direction: column; justify-content: space-between;
+      padding: env(safe-area-inset-top, 16px) 22px env(safe-area-inset-bottom, 16px);
+      user-select: none;
+    }
+    .fs-overlay.open { display: flex; }
+    .fs-overlay.is-blackout { background: #000; }
+    .fs-topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .fs-title {
+      font-size: 13px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+      color: #6ee7b7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .fs-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .fs-btn {
+      appearance: none; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);
+      color: #e2e8f0; border-radius: 10px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .fs-btn.active { background: rgba(249,115,22,0.25); border-color: rgba(249,115,22,0.6); color: #fdba74; }
+    .fs-center {
+      flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center;
+      text-align: center; padding: 18px 4px; overflow-y: auto;
+    }
+    .fs-lyrics {
+      font-weight: 800; line-height: 1.24; white-space: pre-line; word-break: break-word;
+      text-shadow: 0 4px 24px rgba(0,0,0,0.85); max-width: 96vw;
+    }
+    .fs-sub {
+      margin-top: 14px; font-style: italic; color: rgba(255,255,255,0.72);
+      white-space: pre-line; max-width: 90vw;
+    }
+    .fs-chords-wrap {
+      display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: left; max-width: 95vw;
+    }
+    .fs-footer {
+      border-top: 1px solid rgba(255,255,255,0.08); padding-top: 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    }
+    .fs-next { flex: 1; min-width: 0; }
+    .fs-next-label { font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: #fdba74; }
+    .fs-next-text {
+      font-size: 14px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px;
+    }
   </style>
 </head>
 <body>
@@ -209,7 +258,9 @@
           <div id="connSub" class="brand-sub">Conectando a cabina...</div>
         </div>
       </div>
-      <div style="display:flex;align-items:center;gap:6px;">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+        <button class="btn btn-sm" onclick="enterFullscreenMode()" title="Ver letra en pantalla completa para tablet/atril">⛶ Pantalla</button>
+        <a href="/pastor" class="btn btn-sm" style="text-decoration:none;">📖 Pastor</a>
         <span id="timerPill" class="pill timer hidden">00:00</span>
         <span id="livePill" class="pill live">EN VIVO</span>
       </div>
@@ -218,7 +269,7 @@
     <main>
       <!-- ==================== TAB 1: CONTROL REMOTO ==================== -->
       <section id="tab-remote" style="display:flex;flex-direction:column;gap:14px;">
-        <div id="previewBox" class="preview-box">
+        <div id="previewBox" class="preview-box" onclick="enterFullscreenMode()" style="cursor:pointer;" title="Toca para abrir en Pantalla Completa">
           <div id="previewTitle" class="preview-title"></div>
           <div id="previewText" class="preview-text">Esperando conexión con Vision ICLVD...</div>
           <div id="previewSub" class="preview-sub hidden"></div>
@@ -263,6 +314,7 @@
             <button id="btnNotation" class="btn btn-sm" onclick="toggleNotation()">C D E</button>
             <button class="btn btn-sm" onclick="changeStageFont(-2)">A−</button>
             <button class="btn btn-sm" onclick="changeStageFont(2)">A+</button>
+            <button class="btn btn-amber btn-sm" onclick="enterFullscreenMode(true)">⛶ Pantalla Completa</button>
           </div>
         </div>
 
@@ -343,6 +395,33 @@
         <button class="btn btn-danger btn-sm" onclick="hideAlert()">Ocultar</button>
         <button class="btn btn-sm" onclick="closeAlertModal()">Cerrar</button>
         <button class="btn btn-primary btn-sm" onclick="sendAlert()">Proyectar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Overlay Pantalla Completa (Modo Atril / Monitor para Tablets y Celulares) -->
+  <div id="fsOverlay" class="fs-overlay">
+    <div class="fs-topbar">
+      <div id="fsTitle" class="fs-title">Vision ICLVD · En Vivo</div>
+      <div class="fs-controls">
+        <button id="fsChordsBtn" class="fs-btn" onclick="toggleFsChords()">Acordes</button>
+        <button class="fs-btn" onclick="changeFsFont(-4)">A−</button>
+        <button class="fs-btn" onclick="changeFsFont(4)">A+</button>
+        <button class="fs-btn" onclick="exitFullscreenMode()">✕ Salir</button>
+      </div>
+    </div>
+    <div class="fs-center">
+      <div id="fsMain" class="fs-lyrics" style="font-size:38px;">Esperando contenido...</div>
+      <div id="fsSub" class="fs-sub hidden" style="font-size:22px;"></div>
+    </div>
+    <div class="fs-footer">
+      <div class="fs-next">
+        <div id="fsNextLabel" class="fs-next-label">Siguiente</div>
+        <div id="fsNextText" class="fs-next-text">—</div>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button class="fs-btn" onclick="sendCmd('prev')">◀</button>
+        <button class="fs-btn" onclick="sendCmd('next')">▶</button>
       </div>
     </div>
   </div>
@@ -621,7 +700,119 @@
       }
 
       renderStage();
+      renderFullscreen();
       updateTimerPill();
+    }
+
+    // ==================== PANTALLA COMPLETA (ATRIL / MONITOR TABLET) ====================
+    let isFullscreenOpen = false;
+    let fsShowChords = false;
+    let fsFontSize = Number(localStorage.getItem('iclvd_fs_font') || 38);
+    let wakeLockSentinel = null;
+
+    async function requestWakeLock() {
+      try {
+        if ('wakeLock' in navigator && !wakeLockSentinel) {
+          wakeLockSentinel = await navigator.wakeLock.request('screen');
+          wakeLockSentinel.addEventListener('release', () => { wakeLockSentinel = null; });
+        }
+      } catch {}
+    }
+
+    function releaseWakeLock() {
+      try { if (wakeLockSentinel) { wakeLockSentinel.release(); wakeLockSentinel = null; } } catch {}
+    }
+
+    function enterFullscreenMode(withChords) {
+      if (typeof withChords === 'boolean') fsShowChords = withChords;
+      isFullscreenOpen = true;
+      const ov = document.getElementById('fsOverlay');
+      ov.classList.add('open');
+      renderFullscreen();
+      requestWakeLock();
+      try {
+        if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        }
+      } catch {}
+    }
+
+    function exitFullscreenMode() {
+      isFullscreenOpen = false;
+      document.getElementById('fsOverlay').classList.remove('open');
+      releaseWakeLock();
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+      } catch {}
+    }
+
+    function toggleFsChords() {
+      fsShowChords = !fsShowChords;
+      renderFullscreen();
+    }
+
+    function changeFsFont(delta) {
+      fsFontSize = Math.max(20, Math.min(72, fsFontSize + delta));
+      localStorage.setItem('iclvd_fs_font', String(fsFontSize));
+      renderFullscreen();
+    }
+
+    function renderFullscreen() {
+      if (!isFullscreenOpen) return;
+      const s = currentState;
+      const ov = document.getElementById('fsOverlay');
+      ov.classList.toggle('is-blackout', !!s.isBlackout);
+
+      const titleParts = [s.titulo || 'Vision ICLVD'];
+      if (s.etiquetaSeccion) titleParts.push(s.etiquetaSeccion);
+      if (s.tonoActual) titleParts.push('Tono ' + transposeChord(s.tonoActual, transposeSteps, notation));
+      document.getElementById('fsTitle').textContent = titleParts.join(' · ');
+
+      const chordsBtn = document.getElementById('fsChordsBtn');
+      chordsBtn.classList.toggle('active', fsShowChords);
+      chordsBtn.textContent = fsShowChords ? 'Acordes ON' : 'Acordes';
+
+      const mainEl = document.getElementById('fsMain');
+      const subEl = document.getElementById('fsSub');
+      mainEl.style.fontSize = fsFontSize + 'px';
+      subEl.style.fontSize = Math.max(16, Math.round(fsFontSize * 0.58)) + 'px';
+
+      if (s.isBlackout) {
+        mainEl.className = 'fs-lyrics';
+        mainEl.innerHTML = '<span style="color:#ef4444;letter-spacing:0.18em;font-size:20px;">PANTALLA A NEGRO</span>';
+        subEl.classList.add('hidden');
+      } else if (!s.showText) {
+        mainEl.className = 'fs-lyrics';
+        mainEl.innerHTML = '<span style="color:#64748b;font-size:18px;">(Solo fondo visible en pantalla)</span>';
+        subEl.classList.add('hidden');
+      } else if (fsShowChords) {
+        const raw = s.textoConAcordes || s.texto || '';
+        const lines = String(raw).split('\n');
+        mainEl.className = 'fs-chords-wrap';
+        mainEl.innerHTML = lines.map((line) => {
+          if (!line.trim()) return '<div style="height:10px;"></div>';
+          const segs = parseChordLine(line);
+          return '<div class="chord-line" style="justify-content:center;">' + segs.map((seg) =>
+            `<span class="chord-seg"><span class="chord-name">${escapeHtml(seg.chord || '\u00A0')}</span><span class="chord-lyric">${escapeHtml(seg.lyric || '\u00A0')}</span></span>`
+          ).join('') + '</div>';
+        }).join('');
+        subEl.classList.add('hidden');
+      } else {
+        mainEl.className = 'fs-lyrics';
+        mainEl.textContent = stripChords(s.texto || '');
+        if (s.textoSecundario) {
+          subEl.classList.remove('hidden');
+          subEl.textContent = stripChords(s.textoSecundario);
+        } else {
+          subEl.classList.add('hidden');
+        }
+      }
+
+      const nextTxt = stripChords(s.siguienteTexto || '');
+      document.getElementById('fsNextLabel').textContent = s.siguienteEtiqueta ? ('Siguiente · ' + s.siguienteEtiqueta) : 'Siguiente';
+      document.getElementById('fsNextText').textContent = nextTxt ? nextTxt.replace(/\s+/g, ' ') : '—';
     }
 
     function updateTimerPill() {
@@ -643,7 +834,7 @@
     setInterval(updateTimerPill, 1000);
 
     function connectSSE() {
-      const role = activeTab === 'stage' ? 'stage' : 'remote';
+      const role = isFullscreenOpen ? 'atril' : (activeTab === 'stage' ? 'stage' : 'remote');
       const es = new EventSource('/api/events?role=' + role);
       es.addEventListener('open', () => {
         document.getElementById('connDot').classList.remove('offline');
@@ -663,6 +854,10 @@
 
     document.getElementById('btnNotation').textContent = notation === 'en' ? 'C D E' : 'Do Re';
     switchTab(activeTab);
+    const urlMode = new URLSearchParams(window.location.search).get('mode');
+    if (urlMode === 'atril' || urlMode === 'fullscreen' || window.location.pathname === '/atril') {
+      enterFullscreenMode(false);
+    }
     connectSSE();
   </script>
 </body>

@@ -9,6 +9,7 @@ let sqlite3 = null;
 let db = null;
 let wasmBufferPtr = null;
 let openPromise = null;
+let ftsIsExternalContent = false;
 
 // Normaliza el mensaje: en el worker el evento puede venir como { data, ports }.
 function unwrap(m) {
@@ -43,9 +44,18 @@ async function doOpenDb() {
     throw new Error('No se pudo abrir data/mensajes.db (código SQLite ' + rc + ').');
   }
 
+  // Auto-detecta si parrafos_fts usa contenido externo (esquema compacto v1.3+) o columnas embebidas (legacy)
+  try {
+    const cols = db.selectObjects('PRAGMA table_info(parrafos_fts)');
+    const colNames = new Set(cols.map((c) => c.name));
+    ftsIsExternalContent = !colNames.has('mensaje_id');
+  } catch {
+    ftsIsExternalContent = false;
+  }
+
   const v = db.selectObject('SELECT sqlite_version() AS v');
   console.log('[mensajes-worker] base de datos abierta (WASM):', dbPath);
-  console.log('[mensajes-worker] SQLite', v.v, '| modo: solo-lectura | conexión OK');
+  console.log('[mensajes-worker] SQLite', v.v, '| ftsCompact:', ftsIsExternalContent, '| conexión OK');
 }
 
 function openDb() {
@@ -85,10 +95,10 @@ function handle(op, payload) {
     const t = String(payload || '').trim();
     if (!t) return [];
 
-    // 1) Coincidencias por TÍTULO (prioridad): abren el sermón completo
+    // 1) Coincidencias por TÍTULO o CÓDIGO (prioridad): abren el sermón completo
     const titulos = db.selectObjects(
-      "SELECT id, codigo, titulo, fecha, lugar, fuente, 'mensaje_titulo' AS tipo FROM mensajes WHERE titulo LIKE '%' || ? || '%' COLLATE NOCASE ORDER BY fecha LIMIT 10",
-      t
+      "SELECT id, codigo, titulo, fecha, lugar, fuente, 'mensaje_titulo' AS tipo FROM mensajes WHERE titulo LIKE '%' || ? || '%' COLLATE NOCASE OR codigo LIKE '%' || ? || '%' COLLATE NOCASE ORDER BY fecha LIMIT 15",
+      [t, t]
     );
 
     // 2) Coincidencias por CONTENIDO (FTS5): saltan al párrafo exacto
@@ -96,10 +106,17 @@ function handle(op, payload) {
     let parrafos = [];
     if (ftsQuery) {
       try {
-        parrafos = db.selectObjects(
-          "SELECT pf.titulo, pf.fecha, pf.codigo, pf.mensaje_id, pf.numero, snippet(parrafos_fts, 0, '[[', ']]', '...', 20) AS snippet, m.fuente AS fuente, 'parrafo' AS tipo FROM parrafos_fts AS pf LEFT JOIN mensajes AS m ON m.id = pf.mensaje_id WHERE parrafos_fts MATCH ? LIMIT 20",
-          ftsQuery
-        );
+        if (ftsIsExternalContent) {
+          parrafos = db.selectObjects(
+            "SELECT m.titulo, m.fecha, m.codigo, p.mensaje_id, p.numero, snippet(parrafos_fts, 0, '[[', ']]', '...', 20) AS snippet, m.fuente AS fuente, 'parrafo' AS tipo FROM parrafos_fts JOIN parrafos AS p ON p.id = parrafos_fts.rowid JOIN mensajes AS m ON m.id = p.mensaje_id WHERE parrafos_fts MATCH ? LIMIT 25",
+            ftsQuery
+          );
+        } else {
+          parrafos = db.selectObjects(
+            "SELECT pf.titulo, pf.fecha, pf.codigo, pf.mensaje_id, pf.numero, snippet(parrafos_fts, 0, '[[', ']]', '...', 20) AS snippet, m.fuente AS fuente, 'parrafo' AS tipo FROM parrafos_fts AS pf LEFT JOIN mensajes AS m ON m.id = pf.mensaje_id WHERE parrafos_fts MATCH ? LIMIT 25",
+            ftsQuery
+          );
+        }
       } catch (ftsErr) {
         // Fallback seguro si el término aún causa problema en FTS5
         console.warn('[mensajes-worker] FTS5 fallback:', ftsErr.message || ftsErr);

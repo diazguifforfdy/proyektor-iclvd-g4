@@ -31,6 +31,7 @@ export default function LiveAudioAssistant({
   onProjectVerse,
   onProjectQuote,
   onAddToSetlist,
+  onTranscriptChunk,
   onNotify,
 }) {
   const savedCfg = loadAudioConfig() || {};
@@ -225,7 +226,9 @@ export default function LiveAudioAssistant({
               language,
             });
             if (res && res.ok && res.text) {
-              setTranscript((prev) => `${prev} ${res.text}`.trim().slice(-1500));
+              const chunk = String(res.text).trim();
+              setTranscript((prev) => `${prev} ${chunk}`.trim().slice(-1500));
+              if (onTranscriptChunk && chunk) onTranscriptChunk(chunk);
               setStatusText('Escuchando y analizando');
             } else if (res && res.error) {
               setStatusText(res.error);
@@ -246,7 +249,7 @@ export default function LiveAudioAssistant({
 
     recordChunk();
     recorderTimerRef.current = setInterval(recordChunk, 6000);
-  }, [whisperEndpoint, whisperApiKey, whisperModel, language]);
+  }, [whisperEndpoint, whisperApiKey, whisperModel, language, onTranscriptChunk]);
 
   // Inicia Web Speech API (reconocimiento continuo en vivo)
   const startWebSpeech = useCallback(() => {
@@ -268,7 +271,9 @@ export default function LiveAudioAssistant({
         }
       }
       if (finalChunk.trim()) {
-        setTranscript((prev) => `${prev} ${finalChunk.trim()}`.trim().slice(-1500));
+        const chunk = finalChunk.trim();
+        setTranscript((prev) => `${prev} ${chunk}`.trim().slice(-1500));
+        if (onTranscriptChunk) onTranscriptChunk(chunk);
       }
     };
     rec.onerror = (e) => {

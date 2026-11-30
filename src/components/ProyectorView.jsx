@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useLayoutEffect, useMemo } from 'react';
 import { useStore, PROJECTOR_SYNC_KEYS } from '../store';
-import AmbientBackground from './AmbientBackground';
+import BackgroundMediaLayer from './BackgroundMediaLayer';
 import { stripChords } from '../utils/chords';
 
 export const PROJECTOR_BROADCAST_CHANNEL = 'vision-iclvd-projector-v1';
@@ -287,12 +287,6 @@ export default function ProyectorView() {
       ? 'right'
       : 'center';
 
-  const backgroundSize =
-    modoImagen === 'cover' ? 'cover' : modoImagen === 'fill' ? '100% 100%' : 'contain';
-
-  const isCustomImage = typeof fondo === 'string' && fondo.includes('url(');
-  const useAmbient = !isCustomImage && ambientePreset && ambientePreset !== 'ninguno';
-
   const combinedTitle =
     titulo && tituloSecundario && tituloSecundario !== titulo
       ? `${titulo}  ·  ${tituloSecundario}`
@@ -322,17 +316,19 @@ export default function ProyectorView() {
     >
       <div
         ref={canvasRef}
-        className="relative overflow-hidden flex justify-center proyector-fondo"
+        className="relative overflow-hidden flex justify-center bg-black"
         style={{
           ...canvasStyle,
-          background: useAmbient ? '#030507' : fondo,
-          backgroundSize,
           color: colorTexto,
           alignItems,
         }}
       >
-        {/* Capa de ambiente minimalista (ondas aurora GPU) */}
-        {useAmbient && <AmbientBackground preset={ambientePreset} />}
+        {/* Capa de fondo inteligente: Ambiente Aurora, Color Sólido, Imagen (Cover/Smart Blur) o Video en Bucle */}
+        <BackgroundMediaLayer
+          fondo={fondo}
+          ambientePreset={ambientePreset}
+          modoImagen={modoImagen}
+        />
 
         {/* Atenuador / Dimmer suave */}
         <div
