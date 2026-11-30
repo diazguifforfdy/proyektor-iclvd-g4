@@ -79,6 +79,7 @@ import ConsolaAlertas from './components/operator/ConsolaAlertas';
 import PanelServicio from './components/operator/PanelServicio';
 import SettingsDrawer from './components/operator/SettingsDrawer';
 import PlanServicioView from './components/operator/PlanServicioView';
+import UpdateModal from './components/operator/UpdateModal';
 import {
   normalizarNombreHimnario,
   FONDOS_SOLIDOS,
@@ -353,6 +354,8 @@ function Operador() {
   const [updateListo, setUpdateListo] = useState(false);
   const [updateDisponible, setUpdateDisponible] = useState(null);
   const [updateProgreso, setUpdateProgreso] = useState(null);
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [showWhatsNewModal, setShowWhatsNewModal] = useState(false);
   const [versionApp, setVersionApp] = useState('');
   const [proyectorAbierto, setProyectorAbierto] = useState(false);
   const [remoteStatus, setRemoteStatus] = useState({ running: false, port: 3550, pin: '', clients: [] });
@@ -421,16 +424,57 @@ function Operador() {
     };
   }, [showAlertaPopover]);
 
-  // Escucha los eventos del auto-updater (electron-updater)
+  // Escucha los eventos del auto-updater (abre aviso informativo automático con los nuevos cambios)
   useEffect(() => {
     const api = window.electronAPI;
     if (!api) return;
     const offs = [];
-    if (typeof api.onUpdaterAvailable === 'function') offs.push(api.onUpdaterAvailable((info) => setUpdateDisponible(info)));
-    if (typeof api.onUpdaterProgress === 'function') offs.push(api.onUpdaterProgress((p) => setUpdateProgreso(p)));
-    if (typeof api.onUpdaterDownloaded === 'function') offs.push(api.onUpdaterDownloaded(() => { setUpdateListo(true); setUpdateProgreso(null); setUpdateDisponible(null); }));
-    if (typeof api.getVersion === 'function') api.getVersion().then((v) => setVersionApp(v || '')).catch(() => {});
-    return () => offs.forEach((off) => { if (off) off(); });
+    if (typeof api.onUpdaterAvailable === 'function') {
+      offs.push(api.onUpdaterAvailable((info) => {
+        setUpdateDisponible(info);
+        setShowUpdateModal(true);
+      }));
+    }
+    if (typeof api.onUpdaterProgress === 'function') {
+      offs.push(api.onUpdaterProgress((p) => setUpdateProgreso(p)));
+    }
+    if (typeof api.onUpdaterDownloaded === 'function') {
+      offs.push(api.onUpdaterDownloaded((info) => {
+        setUpdateListo(true);
+        setUpdateProgreso(null);
+        if (info?.version) {
+          setUpdateDisponible((prev) => ({ ...(prev || {}), ...info }));
+        }
+        setShowUpdateModal(true);
+      }));
+    }
+    if (typeof api.getVersion === 'function') {
+      api.getVersion().then((v) => {
+        const ver = v || '';
+        setVersionApp(ver);
+        // Muestra automáticamente el resumen "Qué hay de nuevo" la primera vez tras actualizar
+        if (ver && typeof window !== 'undefined' && window.localStorage) {
+          try {
+            const seen = window.localStorage.getItem('iclvd_seen_version');
+            if (seen !== ver) {
+              window.localStorage.setItem('iclvd_seen_version', ver);
+              setShowWhatsNewModal(true);
+            }
+          } catch {}
+        }
+      }).catch(() => {});
+    }
+
+    // Revisa actualizaciones automáticamente si la PC recupera conexión WiFi/Internet
+    const onOnline = () => {
+      api.checkForUpdatesSilent?.().catch(() => {});
+    };
+    window.addEventListener('online', onOnline);
+
+    return () => {
+      offs.forEach((off) => { if (off) off(); });
+      window.removeEventListener('online', onOnline);
+    };
   }, []);
 
   // Sincroniza estado inicial y clientes conectados del servidor WiFi remoto
@@ -1625,7 +1669,10 @@ function Operador() {
         <div className="bg-emerald-500/15 border-b border-emerald-500/35 px-5 py-2 flex items-center gap-3 text-xs shrink-0">
           {updateListo ? (
             <>
-              <span className="text-emerald-200 font-semibold">Actualización descargada. Lista para instalar cuando termines el servicio.</span>
+              <span className="text-emerald-200 font-semibold">
+                Vision ICLVD {updateDisponible?.version ? `v${updateDisponible.version}` : ''} descargada y lista para instalar.
+              </span>
+              <button onClick={() => setShowUpdateModal(true)} className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-emerald-100 font-semibold transition">Ver novedades</button>
               <button onClick={() => window.electronAPI?.installUpdate?.()} className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition shadow">Reiniciar e instalar</button>
             </>
           ) : updateProgreso !== null ? (
@@ -1634,12 +1681,16 @@ function Operador() {
               <div className="flex-1 max-w-xs h-1.5 rounded-full bg-white/10 overflow-hidden">
                 <div className="h-full bg-emerald-400 transition-all" style={{ width: `${updateProgreso.percent || 0}%` }} />
               </div>
+              <button onClick={() => setShowUpdateModal(true)} className="ml-auto px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-emerald-100 font-semibold transition">Detalles</button>
             </>
           ) : (
             <>
-              <span className="text-emerald-200 font-semibold">Nueva versión disponible {updateDisponible?.version ? `(v${updateDisponible.version})` : ''}</span>
-              <button onClick={() => window.electronAPI?.downloadUpdate?.()} className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition shadow">Actualizar ahora</button>
-              <button onClick={() => setUpdateDisponible(null)} className="ml-auto text-zinc-400 hover:text-white text-[11px]">Más tarde</button>
+              <span className="text-emerald-200 font-semibold">
+                Nueva versión disponible {updateDisponible?.version ? `(v${updateDisponible.version})` : ''} — ¡hay mejoras listas!
+              </span>
+              <button onClick={() => setShowUpdateModal(true)} className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-emerald-100 font-semibold transition">Ver qué hay de nuevo</button>
+              <button onClick={() => { setShowUpdateModal(true); window.electronAPI?.downloadUpdate?.(); }} className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition shadow">Descargar ahora</button>
+              <button onClick={() => setUpdateDisponible(null)} className="ml-auto text-zinc-400 hover:text-white text-[11px]">Ocultar</button>
             </>
           )}
         </div>
@@ -2354,6 +2405,30 @@ function Operador() {
           remoteStatus={remoteStatus}
           onToggleRemote={toggleRemoteServer}
           onUpdateRemotePin={updateRemotePin}
+          onOpenWhatsNew={() => setShowWhatsNewModal(true)}
+        />
+      )}
+
+      {/* Modal automático de nueva actualización con detalle de cambios */}
+      {showUpdateModal && (updateDisponible || updateListo) && (
+        <UpdateModal
+          mode="available"
+          currentVersion={versionApp}
+          updateInfo={updateDisponible}
+          updateProgress={updateProgreso}
+          updateReady={updateListo}
+          onDownload={() => window.electronAPI?.downloadUpdate?.()}
+          onInstall={() => window.electronAPI?.installUpdate?.()}
+          onClose={() => setShowUpdateModal(false)}
+        />
+      )}
+
+      {/* Modal informativo Qué hay de nuevo (se abre automáticamente tras actualizar o desde Acerca de) */}
+      {showWhatsNewModal && !showUpdateModal && (
+        <UpdateModal
+          mode="whats-new"
+          currentVersion={versionApp}
+          onClose={() => setShowWhatsNewModal(false)}
         />
       )}
 

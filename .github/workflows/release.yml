@@ -36,3 +36,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run publish:win
+
+      - name: Adjuntar notas de versión y asegurar publicación pública (Latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release edit "${{ github.ref_name }}" --draft=false --latest --title "Vision ICLVD ${{ github.ref_name }}" --notes-file RELEASE_NOTES.md

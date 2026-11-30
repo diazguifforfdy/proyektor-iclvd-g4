@@ -71,8 +71,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   listFolders: () => ipcRenderer.invoke('folders/list'),
   saveFolders: (folders) => ipcRenderer.invoke('folders/save', folders),
 
-  // ---------- Actualizaciones automáticas (electron-updater, 1 clic) ----------
+  // ---------- Actualizaciones automáticas (electron-updater, 1 clic + aviso automático) ----------
   checkForUpdates: () => ipcRenderer.invoke('updater:check'),
+  checkForUpdatesSilent: () => ipcRenderer.invoke('updater:check-silent'),
   downloadUpdate: () => ipcRenderer.invoke('updater:download'),
   installUpdate: () => ipcRenderer.invoke('updater:install'),
   getVersion: () => ipcRenderer.invoke('app:version'),

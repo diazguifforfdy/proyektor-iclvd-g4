@@ -1,4 +1,4 @@
-const { app, BrowserWindow, screen, ipcMain, dialog, protocol, utilityProcess, shell, session, desktopCapturer } = require('electron');
+const { app, BrowserWindow, screen, ipcMain, dialog, protocol, utilityProcess, shell, session, desktopCapturer, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { autoUpdater } = require('electron-updater');
@@ -970,11 +970,50 @@ ipcMain.handle('projector:set-always-on-top', async (_event, flag) => {
 });
 
 // --- Auto-updater (electron-updater) conectado a GitHub Releases ---
-// Descarga controlada por el operador (autoDownload=false): la app avisa y el
-// usuario decide cuándo descargar e instalar.
+// Verifica automáticamente al iniciar, periódicamente cada 15 min y al reconectar WiFi.
+// Descarga controlada por el operador (autoDownload=false) para no interrumpir el servicio en vivo.
+const GITHUB_OWNER = 'diazguifforfdy';
+const GITHUB_REPO = 'proyektor-iclvd-g4';
+let updaterChecking = false;
+let lastAvailableUpdate = null;
+let lastDesktopNotifiedVersion = null;
+let updaterPollTimer = null;
+
 function sendUpdater(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send(channel, payload);
+  }
+}
+
+function compareSemver(a, b) {
+  const pa = String(a || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i += 1) {
+    if ((pa[i] || 0) > (pb[i] || 0)) return 1;
+    if ((pa[i] || 0) < (pb[i] || 0)) return -1;
+  }
+  return 0;
+}
+
+async function fetchGitHubReleaseNotes(version) {
+  const tag = String(version || '').startsWith('v') ? version : `v${version}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    const resp = await fetch(
+      `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tags/${encodeURIComponent(tag)}`,
+      {
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Vision-ICLVD-Updater' },
+        signal: controller.signal,
+      }
+    );
+    if (!resp.ok) return '';
+    const json = await resp.json();
+    return String(json.body || '').trim();
+  } catch {
+    return '';
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -983,23 +1022,102 @@ if (app.isPackaged) {
   autoUpdater.autoInstallOnAppQuit = true;
 }
 
-autoUpdater.on('update-available', (info) => sendUpdater('updater:available', info));
+autoUpdater.on('update-available', async (info) => {
+  const version = info?.version || '';
+  let releaseNotesText = '';
+
+  // Prioriza las notas en Markdown directo de GitHub para mostrarlas limpias y completas
+  if (version) {
+    releaseNotesText = await fetchGitHubReleaseNotes(version);
+  }
+  if (!releaseNotesText && info?.releaseNotes) {
+    if (Array.isArray(info.releaseNotes)) {
+      releaseNotesText = info.releaseNotes.map((r) => (typeof r === 'string' ? r : r?.note || '')).filter(Boolean).join('\n\n');
+    } else {
+      releaseNotesText = String(info.releaseNotes);
+    }
+  }
+
+  const enriched = {
+    version,
+    currentVersion: app.getVersion(),
+    releaseName: info?.releaseName || `Vision ICLVD v${version}`,
+    releaseDate: info?.releaseDate || null,
+    releaseNotes: info?.releaseNotes || '',
+    releaseNotesText,
+  };
+  lastAvailableUpdate = enriched;
+  sendUpdater('updater:available', enriched);
+
+  // Notificación nativa de Windows (una sola vez por versión nueva detectada)
+  if (version && lastDesktopNotifiedVersion !== version && Notification.isSupported()) {
+    lastDesktopNotifiedVersion = version;
+    try {
+      const notif = new Notification({
+        title: `Vision ICLVD v${version} disponible`,
+        body: 'Hay nuevas mejoras listas para instalar. Haz clic para ver qué hay de nuevo y actualizar en 1 clic.',
+        icon: path.join(__dirname, 'build', 'icon.png'),
+      });
+      notif.on('click', () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          if (mainWindow.isMinimized()) mainWindow.restore();
+          mainWindow.show();
+          mainWindow.focus();
+          sendUpdater('updater:available', enriched);
+        }
+      });
+      notif.show();
+    } catch (err) {
+      console.warn('[updater] no se pudo mostrar notificación nativa:', err?.message || err);
+    }
+  }
+});
+
 autoUpdater.on('download-progress', (p) => sendUpdater('updater:progress', p));
-autoUpdater.on('update-downloaded', (info) => sendUpdater('updater:downloaded', info));
-// Los errores del updater (404, sin internet, repo privado) se registran en consola
-// pero NUNCA se exponen al renderer: evita banners gigantes con headers HTTP crudos.
+autoUpdater.on('update-downloaded', (info) => {
+  sendUpdater('updater:downloaded', {
+    version: info?.version || lastAvailableUpdate?.version || '',
+    releaseNotesText: lastAvailableUpdate?.releaseNotesText || '',
+  });
+});
+
+// Los errores del updater (sin internet, 404 temporal) se registran en consola
+// pero NUNCA interrumpen la cabina con banners de error crudo.
 autoUpdater.on('error', (err) => {
   console.error('[updater]', err && err.message ? err.message : err);
 });
 
+async function checkUpdatesSilently() {
+  if (!app.isPackaged || updaterChecking) return false;
+  updaterChecking = true;
+  try {
+    await autoUpdater.checkForUpdates();
+    return true;
+  } catch {
+    return false;
+  } finally {
+    updaterChecking = false;
+  }
+}
+
 ipcMain.handle('updater:check', async () => {
+  if (!app.isPackaged) {
+    return { ok: true, available: false, upToDate: true, currentVersion: app.getVersion(), devMode: true };
+  }
   try {
     const result = await autoUpdater.checkForUpdates();
-    return { ok: true, version: result && result.updateInfo ? result.updateInfo.version : null };
-  } catch (err) {
-    // Mensaje corto y limpio para el usuario (sin headers/JSON crudos)
-    return { error: 'No hay actualizaciones disponibles en este momento' };
+    const remoteVer = result?.updateInfo?.version || null;
+    const currentVer = app.getVersion();
+    const available = Boolean(remoteVer && compareSemver(remoteVer, currentVer) > 0);
+    return { ok: true, available, upToDate: !available, version: remoteVer, currentVersion: currentVer };
+  } catch {
+    return { error: 'No se pudo consultar actualizaciones (revisa tu conexión a Internet)' };
   }
+});
+
+ipcMain.handle('updater:check-silent', async () => {
+  await checkUpdatesSilently();
+  return { ok: true, update: lastAvailableUpdate };
 });
 
 ipcMain.handle('updater:download', async () => {
@@ -1282,17 +1400,27 @@ app.whenReady().then(() => {
   registerImageProtocol();
   createWindows();
 
-  // Verifica actualizaciones silenciosamente (sin errores ni ventanas molestas sin internet)
+  // Verifica actualizaciones automáticamente al iniciar (con reintento si el WiFi tarda en conectar)
+  // y cada 15 minutos en segundo plano sin que el operador tenga que pulsar ningún botón.
   if (app.isPackaged) {
-    setTimeout(() => {
-      try {
-        autoUpdater.checkForUpdates().catch(() => {});
-      } catch (err) { /* silencioso */ }
-    }, 8000);
+    setTimeout(async () => {
+      const ok = await checkUpdatesSilently();
+      if (!ok) {
+        setTimeout(() => { checkUpdatesSilently().catch(() => {}); }, 25000);
+      }
+    }, 4000);
+
+    updaterPollTimer = setInterval(() => {
+      checkUpdatesSilently().catch(() => {});
+    }, 15 * 60 * 1000);
   }
 });
 
 app.on('before-quit', () => {
+  if (updaterPollTimer) {
+    clearInterval(updaterPollTimer);
+    updaterPollTimer = null;
+  }
   stopMensajesWorker();
   remoteServer.stop().catch(() => {});
 });

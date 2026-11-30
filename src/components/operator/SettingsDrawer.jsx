@@ -26,6 +26,7 @@ export default function SettingsDrawer({
   remoteStatus,
   onToggleRemote,
   onUpdateRemotePin,
+  onOpenWhatsNew,
 }) {
   const {
     fuente, negrita, autoSize, tamanoLetra, tamanoMaximoAuto, mayusculas,
@@ -583,23 +584,40 @@ export default function SettingsDrawer({
           )}
 
           <div className="bg-zinc-800/40 border border-zinc-800 rounded-xl p-5 space-y-3">
-            <div className="flex items-center gap-2">
-              <RotateCcw size={16} className="text-emerald-400" />
-              <h4 className="text-sm font-bold text-zinc-100">Actualizaciones</h4>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <RotateCcw size={16} className="text-emerald-400" />
+                <h4 className="text-sm font-bold text-zinc-100">Actualizaciones Automáticas</h4>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-300 uppercase tracking-wider">
+                Aviso automático activo
+              </span>
             </div>
-            <p className="text-xs text-zinc-400">
-              Versión instalada: <span className="font-mono text-zinc-200">{versionApp || '1.2.0'}</span>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              Versión instalada: <span className="font-mono text-zinc-200 font-semibold">v{versionApp || '1.2.1'}</span> ·
+              El sistema verifica automáticamente al iniciar, cada 15 minutos y al reconectar WiFi, mostrándote las novedades antes de instalar.
             </p>
-            <button
-              onClick={async () => {
-                const r = await window.electronAPI?.checkForUpdates?.();
-                if (r && r.error) mostrarAviso(r.error);
-                else if (r && !r.version) mostrarAviso('No hay actualizaciones disponibles en este momento');
-              }}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-white text-xs font-semibold transition"
-            >
-              <RotateCcw size={14} /> Buscar actualizaciones
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={async () => {
+                  const r = await window.electronAPI?.checkForUpdates?.();
+                  if (r && r.error) mostrarAviso(r.error);
+                  else if (r && r.available) mostrarAviso(`Nueva versión v${r.version} encontrada. Abriendo novedades...`);
+                  else mostrarAviso(`Ya tienes la última versión instalada (v${r?.currentVersion || versionApp || '1.2.1'}).`);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-white text-xs font-semibold transition"
+              >
+                <RotateCcw size={14} /> Comprobar ahora
+              </button>
+              {onOpenWhatsNew && (
+                <button
+                  onClick={onOpenWhatsNew}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-200 text-xs font-semibold transition"
+                >
+                  <Sparkles size={14} /> Ver novedades de esta versión
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="bg-zinc-800/40 border border-zinc-800 rounded-xl p-5 space-y-3">

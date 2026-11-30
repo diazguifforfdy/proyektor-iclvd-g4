@@ -1,6 +1,6 @@
 {
   "name": "vision-iclvd",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Vision ICLVD - Software de proyección audiovisual en vivo para cultos y eventos",
   "main": "main.js",
   "scripts": {
@@ -76,7 +76,8 @@
     "publish": {
       "provider": "github",
       "owner": "diazguifforfdy",
-      "repo": "proyektor-iclvd-g4"
+      "repo": "proyektor-iclvd-g4",
+      "releaseType": "release"
     }
   },
   "dependencies": {
