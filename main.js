@@ -436,7 +436,7 @@ ipcMain.handle('images/search-online', async (_event, rawQuery) => {
   try {
     const url = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=28&aspect_ratio=wide&mature=false`;
     const resp = await fetch(url, {
-      headers: { 'User-Agent': 'Vision-ICLVD/1.3 (https://github.com/diazguifforfdy/proyektor-iclvd-g4)' },
+      headers: { 'User-Agent': 'Vision-ICLVD/1.3 (https://github.com/diazguifforfdy/vision-iclvd)' },
       signal: controller.signal,
     });
     clearTimeout(timer);
@@ -1290,7 +1290,7 @@ ipcMain.handle('projector:set-always-on-top', async (_event, flag) => {
 // Verifica automáticamente al iniciar, periódicamente cada 15 min y al reconectar WiFi.
 // Descarga controlada por el operador (autoDownload=false) para no interrumpir el servicio en vivo.
 const GITHUB_OWNER = 'diazguifforfdy';
-const GITHUB_REPO = 'proyektor-iclvd-g4';
+const GITHUB_REPO = 'vision-iclvd';
 let updaterChecking = false;
 let lastAvailableUpdate = null;
 let lastDesktopNotifiedVersion = null;

@@ -1,4 +1,4 @@
-name: Build & Release Windows
+name: Build & Release Multiplataforma (Windows, Mac, Linux)
 
 on:
   push:
@@ -9,10 +9,11 @@ permissions:
   contents: write
 
 jobs:
-  release-win:
+  release-windows:
+    name: Compilar para Windows (.exe)
     runs-on: windows-latest
     steps:
-      - name: Checkout código (con historial para base de mensajes)
+      - name: Checkout código
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -32,13 +33,80 @@ jobs:
       - name: Ejecutar pruebas unitarias
         run: npm test
 
-      - name: Compilar y publicar Release en GitHub
+      - name: Compilar y publicar Release Windows
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run publish:win
 
-      - name: Adjuntar notas de versión y asegurar publicación pública (Latest)
+  release-mac:
+    name: Compilar para macOS (.dmg Apple Silicon + Intel)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Generar base de datos de mensajes (SQLite + FTS5)
+        run: npm run ensure-db
+
+      - name: Ejecutar pruebas unitarias
+        run: npm test
+
+      - name: Compilar y publicar Release macOS
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run publish:mac
+
+  release-linux:
+    name: Compilar para Linux (.AppImage)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Generar base de datos de mensajes (SQLite + FTS5)
+        run: npm run ensure-db
+
+      - name: Ejecutar pruebas unitarias
+        run: npm test
+
+      - name: Compilar y publicar Release Linux
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run publish:linux
+
+  publish-metadata:
+    name: Finalizar publicación y notas de versión
+    needs: [release-windows, release-mac, release-linux]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Publicar Release como Latest con notas oficiales
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release edit "${{ github.ref_name }}" --draft=false --latest --title "Vision ICLVD ${{ github.ref_name }}" --notes-file RELEASE_NOTES.md
+          gh release edit "${{ github.ref_name }}" --draft=false --latest --title "Vision ICLVD ${{ github.ref_name }}" --notes-file RELEASE_NOTES.md || true

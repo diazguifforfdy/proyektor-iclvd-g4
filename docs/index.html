@@ -6,7 +6,7 @@
     <title>Vision ICLVD — Software de Proyección 100% Offline para Iglesias</title>
     <meta
       name="description"
-      content="Descarga gratis Vision ICLVD para Windows. Proyección 16:9 profesional, 1.396 mensajes indexados offline, Biblia bilingüe, Control Remoto, Atril con acordes, Portal del Pastor por WiFi y Resumen PDF."
+      content="Descarga gratis Vision ICLVD para Windows, Mac y Linux. Proyección 16:9 profesional, 1.396 mensajes offline, Biblia bilingüe, Control Remoto, Atril con acordes, Portal del Pastor por WiFi y Resumen PDF."
     />
 
     <!-- Open Graph / Vista previa profesional al compartir en WhatsApp y redes -->
@@ -18,9 +18,9 @@
     />
     <meta
       property="og:image"
-      content="https://diazguifforfdy.github.io/proyektor-iclvd-g4/assets/hero-stage.jpg"
+      content="https://diazguifforfdy.github.io/vision-iclvd/assets/hero-stage.jpg"
     />
-    <meta property="og:url" content="https://diazguifforfdy.github.io/proyektor-iclvd-g4/" />
+    <meta property="og:url" content="https://diazguifforfdy.github.io/vision-iclvd/" />
     <meta name="twitter:card" content="summary_large_image" />
 
     <link rel="icon" type="image/png" href="assets/icon.png" />
@@ -51,6 +51,7 @@
             <li><a href="#funciones">Funciones</a></li>
             <li><a href="#instalacion">Instalación</a></li>
             <li><a href="#cursos">Mini Cursos</a></li>
+            <li><a href="#proposito">Propósito</a></li>
             <li><a href="#comunidad">Comunidad</a></li>
             <li><a href="#novedades">Novedades</a></li>
           </ul>
@@ -59,7 +60,7 @@
         <div class="nav-actions">
           <a href="#comunidad" class="btn btn-ghost btn-sm">Sugerencias</a>
           <a
-            href="https://github.com/diazguifforfdy/proyektor-iclvd-g4/releases/latest"
+            href="https://github.com/diazguifforfdy/vision-iclvd/releases/latest"
             class="btn btn-primary btn-sm js-download-link"
             id="nav-download-btn"
           >
@@ -88,17 +89,18 @@
         <div class="container">
           <ul class="mobile-menu-list">
             <li><a href="#funciones">Funciones</a></li>
-            <li><a href="#instalacion">Instalación</a></li>
+            <li><a href="#instalacion">Instalación y Sistemas</a></li>
             <li><a href="#cursos">Mini Cursos</a></li>
+            <li><a href="#proposito">Propósito Ministerial</a></li>
             <li><a href="#comunidad">Comunidad y Sugerencias</a></li>
             <li><a href="#novedades">Novedades y Preguntas</a></li>
           </ul>
           <a
-            href="https://github.com/diazguifforfdy/proyektor-iclvd-g4/releases/latest"
+            href="https://github.com/diazguifforfdy/vision-iclvd/releases/latest"
             class="btn btn-primary js-download-link"
             style="width: 100%"
           >
-            Descargar para Windows
+            Descargar Vision ICLVD
           </a>
         </div>
       </div>
@@ -113,12 +115,12 @@
             <p class="hero-lead">
               Vision ICLVD reúne Biblia bilingüe, 1.396 mensajes indexados al instante, himnarios con acordes,
               fondos multimedia inteligentes, Portal del Pastor por WiFi y resumen automático del culto en PDF.
-              Gratuito y sin suscripciones.
+              Gratuito y sin suscripciones para Windows, Mac y Linux.
             </p>
 
             <div class="hero-cta-group">
               <a
-                href="https://github.com/diazguifforfdy/proyektor-iclvd-g4/releases/latest"
+                href="https://github.com/diazguifforfdy/vision-iclvd/releases/latest"
                 class="btn btn-primary btn-lg js-download-link"
                 id="hero-download-btn"
               >
@@ -133,8 +135,41 @@
               </a>
             </div>
 
+            <!-- Selector rápido de sistema operativo -->
+            <div class="hero-os-selector" aria-label="Descargas para otros sistemas">
+              <span>Otros instaladores:</span>
+              <a
+                href="https://github.com/diazguifforfdy/vision-iclvd/releases/latest"
+                class="os-pill"
+                id="dl-link-win"
+              >
+                Windows (.exe)
+              </a>
+              <a
+                href="https://github.com/diazguifforfdy/vision-iclvd/releases/latest"
+                class="os-pill"
+                id="dl-link-mac-arm"
+              >
+                Mac Apple Silicon M1-M4 (.dmg)
+              </a>
+              <a
+                href="https://github.com/diazguifforfdy/vision-iclvd/releases/latest"
+                class="os-pill"
+                id="dl-link-mac-intel"
+              >
+                Mac Intel (.dmg)
+              </a>
+              <a
+                href="https://github.com/diazguifforfdy/vision-iclvd/releases/latest"
+                class="os-pill"
+                id="dl-link-linux"
+              >
+                Linux (.AppImage)
+              </a>
+            </div>
+
             <div class="hero-meta" aria-label="Requisitos e información de descarga">
-              <span class="hero-meta-item">Windows 10 / 11 (64-bit)</span>
+              <span class="hero-meta-item" id="meta-os">Windows 10 / 11 (64-bit)</span>
               <span aria-hidden="true">·</span>
               <span class="hero-meta-item">Instalador <strong id="meta-size">165.5 MB</strong></span>
               <span aria-hidden="true">·</span>
@@ -227,7 +262,7 @@
               <h3>Control Remoto, Atril para músicos y Portal del Pastor</h3>
               <p>
                 Escanea un código QR desde cualquier celular, tablet o laptop conectada al mismo WiFi de la iglesia.
-                Sin instalar apps ni crear cuentas.
+                Sin instalar apps adicionales ni crear cuentas.
               </p>
               <ul class="feature-list">
                 <li><strong>Portal del Pastor (/pastor):</strong> busca versículos o citas y envíalos directo a la Lista de Culto.</li>
@@ -271,57 +306,56 @@
         </div>
       </section>
 
-      <!-- ================= INSTALLATION & SMARTSCREEN ================= -->
+      <!-- ================= INSTALLATION & SYSTEMS ================= -->
       <section class="section section-surface" id="instalacion">
         <div class="container">
           <div class="section-header">
-            <span class="eyebrow">Guía rápida de instalación</span>
-            <h2 class="section-title">Instálalo una sola vez; el resto se actualiza automáticamente</h2>
+            <span class="eyebrow">Guía de instalación por sistema</span>
+            <h2 class="section-title">Instálalo en tu plataforma favorita</h2>
             <p class="section-lead">
-              Cuando lancemos nuevas mejoras, Vision ICLVD te avisará dentro del mismo programa con un resumen de
-              las novedades para actualizar con un clic.
+              Vision ICLVD está optimizado para Windows 10/11, macOS (Apple Silicon M1-M4 e Intel) y Linux.
             </p>
           </div>
 
           <div class="steps-grid">
             <div class="step-card">
-              <span class="step-number">01</span>
-              <h3>Descarga el instalador oficial</h3>
+              <span class="step-number">WIN</span>
+              <h3>Windows 10 y 11</h3>
               <p>
-                Haz clic en <strong>Descargar Gratis para Windows</strong> en esta página. Siempre obtendrás la última
-                versión verificada directamente desde nuestro repositorio oficial.
+                Descarga el instalador <code>.exe</code>. Conecta el proyector por HDMI antes de abrir el programa y presiona
+                <span class="kbd">Win</span> + <span class="kbd">P</span> → <strong>Extender</strong>.
               </p>
             </div>
 
             <div class="step-card">
-              <span class="step-number">02</span>
-              <h3>Ejecuta y conecta tu HDMI</h3>
+              <span class="step-number">MAC</span>
+              <h3>macOS (Apple Silicon &amp; Intel)</h3>
               <p>
-                Conecta el proyector antes de abrir el programa y presiona <span class="kbd">Win</span> + <span class="kbd">P</span>
-                → selecciona <strong>Extender</strong> para separar tu pantalla de cabina de la del auditorio.
+                Descarga el archivo <code>.dmg</code> y arrastra Vision ICLVD a tu carpeta de Aplicaciones. Si macOS Gatekeeper
+                pregunta por ser una app independiente, haz clic derecho → <strong>Abrir</strong> la primera vez.
               </p>
             </div>
 
             <div class="step-card">
-              <span class="step-number">03</span>
-              <h3>Activa WiFi local (opcional)</h3>
+              <span class="step-number">LNX</span>
+              <h3>Linux (Ubuntu, Mint, Debian)</h3>
               <p>
-                Si usarás el <strong>Portal del Pastor</strong> o el <strong>Atril en tablets</strong>, acepta el permiso
-                del Firewall de Windows en <em>Red Privada</em> cuando actives el servidor WiFi.
+                Descarga el archivo <code>.AppImage</code>, dale permisos de ejecución (<em>Propiedades → Permitir ejecutar como programa</em>)
+                y ábrelo con doble clic. 100% portable.
               </p>
             </div>
           </div>
 
           <div class="smartscreen-box">
             <div>
-              <span class="eyebrow">Transparencia y seguridad en Windows</span>
-              <h3>¿Te aparece el aviso azul «Windows protegió su PC»?</h3>
+              <span class="eyebrow">Transparencia y seguridad</span>
+              <h3>¿Te aparece el aviso de Windows SmartScreen o macOS Gatekeeper?</h3>
               <p>
-                Es completamente normal en software independiente y gratuito que aún no paga un certificado comercial
-                anual de firma digital. El código fuente de Vision ICLVD es público y auditable en GitHub.
+                Es completamente normal en software independiente y gratuito para iglesias que no paga certificados comerciales
+                anuales de Microsoft o Apple. El código fuente es abierto, público y auditable en GitHub.
               </p>
               <a
-                href="https://github.com/diazguifforfdy/proyektor-iclvd-g4"
+                href="https://github.com/diazguifforfdy/vision-iclvd"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="btn btn-secondary btn-sm"
@@ -332,12 +366,12 @@
 
             <ol class="smartscreen-steps">
               <li>
-                <span class="smartscreen-badge">PASO 1</span>
-                <span>En la ventana azul de Windows SmartScreen, haz clic en el enlace <strong>«Más información»</strong>.</span>
+                <span class="smartscreen-badge">WINDOWS</span>
+                <span>En la ventana azul, haz clic en <strong>«Más información»</strong> y luego en <strong>«Ejecutar de todas formas»</strong>.</span>
               </li>
               <li>
-                <span class="smartscreen-badge">PASO 2</span>
-                <span>Aparecerá el botón inferior <strong>«Ejecutar de todas formas»</strong>. Haz clic ahí para iniciar el instalador.</span>
+                <span class="smartscreen-badge">MACOS</span>
+                <span>Haz clic derecho sobre Vision ICLVD en Aplicaciones y pulsa <strong>«Abrir»</strong>, o ve a <em>Ajustes del Sistema → Privacidad y Seguridad → Abrir de todas formas</em>.</span>
               </li>
             </ol>
           </div>
@@ -372,8 +406,36 @@
         </div>
       </section>
 
+      <!-- ================= ABOUT THE AUTHOR & MINISTRY PURPOSE ================= -->
+      <section class="section section-surface" id="proposito">
+        <div class="container">
+          <div class="author-card">
+            <div class="author-avatar-wrap">
+              <img src="assets/icon.png" alt="Emblema Vision ICLVD" width="56" height="56" />
+            </div>
+            <div>
+              <span class="eyebrow">Propósito Ministerial &amp; Desarrollo</span>
+              <h2 style="font-size: 1.55rem; margin-bottom: 0.85rem; line-height: 1.25;">
+                Tecnología de excelencia puesta al servicio de la Iglesia
+              </h2>
+              <p class="author-quote">
+                «Vision ICLVD nació con una convicción clara: las congregaciones de habla hispana merecen herramientas
+                audiovisuales y ministeriales de primer nivel, dignas para la obra de Dios, sin suscripciones costosas,
+                sin licencias por pantalla y sin depender de Internet en el templo.»
+              </p>
+              <p class="author-bio">
+                Desarrollado y mantenido por <strong>Guifforf Diaz</strong> como un servicio voluntario e independiente para la
+                comunidad cristiana internacional. Cada herramienta —desde la búsqueda instantánea en los 1.396 mensajes y la
+                Biblia bilingüe, hasta el Portal del Pastor y el Atril con acordes en red local WiFi— fue diseñada con el objetivo
+                de facilitar el desarrollo del culto con reverencia, sencillez técnica y privacidad total.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- ================= COMMUNITY & FEEDBACK ================= -->
-      <section class="section section-surface" id="comunidad">
+      <section class="section" id="comunidad">
         <div class="container community-grid">
           <div class="community-info">
             <div>
@@ -415,7 +477,7 @@
                 Unirme a la Comunidad
               </a>
               <a
-                href="https://github.com/diazguifforfdy/proyektor-iclvd-g4/discussions"
+                href="https://github.com/diazguifforfdy/vision-iclvd/discussions"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="btn btn-secondary"
@@ -479,7 +541,7 @@
       </section>
 
       <!-- ================= RELEASE NOTES & FAQ ================= -->
-      <section class="section" id="novedades">
+      <section class="section section-surface" id="novedades">
         <div class="container">
           <div class="section-header">
             <span class="eyebrow">Desarrollo activo</span>
@@ -509,7 +571,7 @@
 
               <div class="changelog-footer">
                 <a
-                  href="https://github.com/diazguifforfdy/proyektor-iclvd-g4/releases"
+                  href="https://github.com/diazguifforfdy/vision-iclvd/releases"
                   target="_blank"
                   rel="noopener noreferrer"
                   class="btn btn-secondary btn-sm"
@@ -518,7 +580,7 @@
                   Ver historial completo en GitHub
                 </a>
                 <a
-                  href="https://github.com/diazguifforfdy/proyektor-iclvd-g4/releases/latest"
+                  href="https://github.com/diazguifforfdy/vision-iclvd/releases/latest"
                   class="btn btn-primary btn-sm js-download-link"
                 >
                   Descargar esta versión
@@ -532,6 +594,14 @@
                 <p class="faq-answer">
                   Sí. Vision ICLVD es 100% gratuito para iglesias y ministerios, sin suscripciones mensuales,
                   sin marcas de agua y sin funciones bloqueadas.
+                </p>
+              </details>
+
+              <details class="faq-item">
+                <summary>¿Se puede usar en Mac y en Linux además de Windows?</summary>
+                <p class="faq-answer">
+                  Sí. Ofrecemos instaladores para Windows (.exe), macOS (.dmg para Apple Silicon e Intel) y Linux (.AppImage).
+                  Además, los celulares y tablets se conectan al instante por WiFi como Control Remoto, Atril o Portal del Pastor sin instalar nada.
                 </p>
               </details>
 
@@ -555,7 +625,7 @@
               <details class="faq-item">
                 <summary>¿Qué computadora necesito para que funcione fluido?</summary>
                 <p class="faq-answer">
-                  Cualquier PC o laptop con Windows 10 u 11 (64 bits), 4 GB de RAM (8 GB recomendados si usas
+                  Cualquier PC o laptop con Windows 10 u 11 (64 bits), Mac o Linux con 4 GB de RAM (8 GB recomendados si usas
                   videos en bucle HD) y una salida HDMI/VGA para el proyector.
                 </p>
               </details>
@@ -576,7 +646,7 @@
             </a>
             <p class="footer-brand-desc">
               Herramienta de proyección y apoyo ministerial creada para servir a las iglesias con excelencia,
-              privacidad local y acceso gratuito.
+              privacidad local y acceso gratuito. Desarrollado por Guifforf Diaz.
             </p>
           </div>
 
@@ -584,9 +654,10 @@
             <a href="#funciones">Funciones</a>
             <a href="#instalacion">Instalación</a>
             <a href="#cursos">Mini Cursos</a>
+            <a href="#proposito">Propósito</a>
             <a href="#comunidad">Comunidad</a>
             <a
-              href="https://github.com/diazguifforfdy/proyektor-iclvd-g4"
+              href="https://github.com/diazguifforfdy/vision-iclvd"
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -599,7 +670,7 @@
         </div>
 
         <div class="footer-bottom">
-          <span>Vision ICLVD · Software gratuito para iglesias · Privacidad 100% local</span>
+          <span>Vision ICLVD · Software gratuito para iglesias · Desarrollado por Guifforf Diaz</span>
           <span id="footer-version-text">Última versión estable: v1.3.0</span>
         </div>
       </div>
@@ -643,7 +714,7 @@
         <div style="margin-top: 1.6rem; display: flex; justify-content: flex-end; gap: 0.75rem;">
           <button type="button" class="btn btn-secondary btn-sm" id="modal-close-footer">Cerrar</button>
           <a
-            href="https://github.com/diazguifforfdy/proyektor-iclvd-g4/releases/latest"
+            href="https://github.com/diazguifforfdy/vision-iclvd/releases/latest"
             class="btn btn-primary btn-sm js-download-link"
           >
             Descargar Vision ICLVD

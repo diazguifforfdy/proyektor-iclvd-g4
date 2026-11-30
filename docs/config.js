@@ -7,7 +7,7 @@
  */
 window.VISION_CONFIG = {
   repoOwner: 'diazguifforfdy',
-  repoName: 'proyektor-iclvd-g4',
+  repoName: 'vision-iclvd',
 
   // Versión de respaldo si GitHub API alcanza límite de consultas en la red del visitante
   fallbackRelease: {
@@ -16,9 +16,9 @@ window.VISION_CONFIG = {
     date: '2026-11-30',
     sizeMB: '165.5 MB',
     downloadUrl:
-      'https://github.com/diazguifforfdy/proyektor-iclvd-g4/releases/latest/download/Vision-ICLVD-Setup-1.3.0.exe',
+      'https://github.com/diazguifforfdy/vision-iclvd/releases/latest/download/Vision-ICLVD-Setup-1.3.0.exe',
     releaseUrl:
-      'https://github.com/diazguifforfdy/proyektor-iclvd-g4/releases/latest',
+      'https://github.com/diazguifforfdy/vision-iclvd/releases/latest',
   },
 
   // === ENLACES DE TU COMUNIDAD Y SOPORTE ===

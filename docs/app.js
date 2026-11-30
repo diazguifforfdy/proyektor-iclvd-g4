@@ -7,13 +7,25 @@
     name: 'Vision ICLVD v1.3.0',
     date: '2026-11-30',
     sizeMB: '165.5 MB',
-    downloadUrl: 'https://github.com/diazguifforfdy/proyektor-iclvd-g4/releases/latest',
-    releaseUrl: 'https://github.com/diazguifforfdy/proyektor-iclvd-g4/releases/latest',
+    downloadUrl: 'https://github.com/diazguifforfdy/vision-iclvd/releases/latest',
+    releaseUrl: 'https://github.com/diazguifforfdy/vision-iclvd/releases/latest',
   };
 
   /* =========================================================================
-     Helpers
+     Helpers & OS Detection
      ========================================================================= */
+  function detectOS() {
+    const ua = window.navigator.userAgent || '';
+    const platform = window.navigator.platform || '';
+    if (/Mac|iPhone|iPad|iPod/i.test(ua) || /Mac/i.test(platform)) {
+      return 'mac';
+    }
+    if (/Linux/i.test(ua) || /Linux/i.test(platform)) {
+      return 'linux';
+    }
+    return 'win';
+  }
+
   function formatDateEs(isoString) {
     if (!isoString) return 'recientemente';
     const d = new Date(isoString);
@@ -58,7 +70,7 @@
   }
 
   /* =========================================================================
-     2. Dynamic GitHub Latest Release
+     2. Dynamic GitHub Latest Release & Multi-OS Asset Detection
      ========================================================================= */
   function parseChangelogBullets(markdownBody) {
     if (!markdownBody) return [];
@@ -77,7 +89,6 @@
 
   function renderChangelogBullet(text) {
     const li = document.createElement('li');
-    // Soporta **negrita** simple de manera segura (sin innerHTML)
     const parts = text.split(/(\*\*[^*]+\*\*)/g);
     parts.forEach((part) => {
       if (part.startsWith('**') && part.endsWith('**')) {
@@ -92,9 +103,12 @@
   }
 
   function applyReleaseInfo(info) {
+    const userOS = detectOS();
     const tag = info.tag || fallback.tag;
     const navBadge = document.getElementById('nav-version-badge');
     const heroLabel = document.getElementById('hero-download-label');
+    const heroBtn = document.getElementById('hero-download-btn');
+    const metaOS = document.getElementById('meta-os');
     const metaSize = document.getElementById('meta-size');
     const metaDate = document.getElementById('meta-date');
     const changelogTag = document.getElementById('changelog-tag');
@@ -103,7 +117,29 @@
     const footerVer = document.getElementById('footer-version-text');
 
     if (navBadge) navBadge.textContent = tag;
-    if (heroLabel) heroLabel.textContent = `Descargar Gratis para Windows (${tag})`;
+
+    // Adapta el botón principal según el sistema operativo detectado
+    let primaryDownloadUrl = info.downloadUrl || fallback.downloadUrl;
+    let osLabel = 'Windows 10 / 11 (64-bit)';
+
+    if (userOS === 'mac') {
+      osLabel = 'macOS (Apple Silicon & Intel)';
+      if (info.macArmDmg) primaryDownloadUrl = info.macArmDmg;
+      else if (info.macDmg) primaryDownloadUrl = info.macDmg;
+      if (heroLabel) heroLabel.textContent = `Descargar para Mac .dmg (${tag})`;
+    } else if (userOS === 'linux') {
+      osLabel = 'Linux (AppImage 64-bit)';
+      if (info.linuxAppImage) primaryDownloadUrl = info.linuxAppImage;
+      if (heroLabel) heroLabel.textContent = `Descargar para Linux .AppImage (${tag})`;
+    } else {
+      if (info.winExe) primaryDownloadUrl = info.winExe;
+      if (heroLabel) heroLabel.textContent = `Descargar Gratis para Windows (${tag})`;
+    }
+
+    if (heroBtn) heroBtn.setAttribute('href', primaryDownloadUrl);
+    setDownloadLinks(primaryDownloadUrl);
+
+    if (metaOS) metaOS.textContent = osLabel;
     if (metaSize) metaSize.textContent = info.sizeMB || fallback.sizeMB;
     if (metaDate) metaDate.textContent = formatDateEs(info.date);
     if (changelogTag) changelogTag.textContent = tag;
@@ -111,7 +147,27 @@
     if (changelogDate) changelogDate.textContent = `Publicado el ${formatDateEs(info.date)}`;
     if (footerVer) footerVer.textContent = `Última versión estable: ${tag}`;
 
-    setDownloadLinks(info.downloadUrl || fallback.downloadUrl);
+    // Actualiza enlaces directos a otros sistemas operativos si existen en la página
+    const linkWin = document.getElementById('dl-link-win');
+    const linkMacArm = document.getElementById('dl-link-mac-arm');
+    const linkMacIntel = document.getElementById('dl-link-mac-intel');
+    const linkLinux = document.getElementById('dl-link-linux');
+
+    if (linkWin && (info.winExe || info.downloadUrl)) {
+      linkWin.setAttribute('href', info.winExe || info.downloadUrl);
+    }
+    if (linkMacArm && (info.macArmDmg || info.macDmg)) {
+      linkMacArm.setAttribute('href', info.macArmDmg || info.macDmg);
+      linkMacArm.style.display = 'inline-flex';
+    }
+    if (linkMacIntel && (info.macIntelDmg || info.macDmg)) {
+      linkMacIntel.setAttribute('href', info.macIntelDmg || info.macDmg);
+      linkMacIntel.style.display = 'inline-flex';
+    }
+    if (linkLinux && info.linuxAppImage) {
+      linkLinux.setAttribute('href', info.linuxAppImage);
+      linkLinux.style.display = 'inline-flex';
+    }
 
     if (info.bullets && info.bullets.length > 0) {
       const list = document.getElementById('changelog-list');
@@ -129,6 +185,7 @@
       date: fallback.date,
       sizeMB: fallback.sizeMB,
       downloadUrl: fallback.downloadUrl,
+      winExe: fallback.downloadUrl,
     });
 
     if (!cfg.repoOwner || !cfg.repoName) return;
@@ -143,6 +200,10 @@
 
       const assets = Array.isArray(data.assets) ? data.assets : [];
       const exeAsset = assets.find((a) => /\.exe$/i.test(a.name || ''));
+      const macArmDmg = assets.find((a) => /arm64\.dmg$/i.test(a.name || ''));
+      const macIntelDmg = assets.find((a) => /(x64|intel)\.dmg$/i.test(a.name || ''));
+      const macGenericDmg = assets.find((a) => /\.dmg$/i.test(a.name || ''));
+      const linuxAsset = assets.find((a) => /\.AppImage$/i.test(a.name || ''));
 
       applyReleaseInfo({
         tag: data.tag_name || fallback.tag,
@@ -150,6 +211,11 @@
         date: data.published_at || fallback.date,
         sizeMB: exeAsset ? formatBytesMB(exeAsset.size) : fallback.sizeMB,
         downloadUrl: exeAsset ? exeAsset.browser_download_url : data.html_url || fallback.downloadUrl,
+        winExe: exeAsset ? exeAsset.browser_download_url : null,
+        macArmDmg: macArmDmg ? macArmDmg.browser_download_url : null,
+        macIntelDmg: macIntelDmg ? macIntelDmg.browser_download_url : null,
+        macDmg: macGenericDmg ? macGenericDmg.browser_download_url : null,
+        linuxAppImage: linuxAsset ? linuxAsset.browser_download_url : null,
         bullets: parseChangelogBullets(data.body),
       });
     } catch (_) {

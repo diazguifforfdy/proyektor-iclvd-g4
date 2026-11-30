@@ -12,6 +12,10 @@
     "dist": "npm run ensure-db && npm run build && electron-builder",
     "build:win": "npm run ensure-db && npm run build && electron-builder --win",
     "publish:win": "npm run ensure-db && npm run build && electron-builder --win --publish always",
+    "build:mac": "npm run ensure-db && npm run build && electron-builder --mac",
+    "publish:mac": "npm run ensure-db && npm run build && electron-builder --mac --publish always",
+    "build:linux": "npm run ensure-db && npm run build && electron-builder --linux",
+    "publish:linux": "npm run ensure-db && npm run build && electron-builder --linux --publish always",
     "electron": "node ./scripts/launch-dev.js",
     "start": "node ./scripts/launch-dev.js",
     "importar-mensajes": "node scripts/importar-mensajes.js",
@@ -19,7 +23,7 @@
     "buscar": "node scripts/buscar-mensajes.js"
   },
   "keywords": [],
-  "author": "",
+  "author": "Guifforf Diaz",
   "license": "ISC",
   "type": "commonjs",
   "build": {
@@ -40,6 +44,7 @@
       "remote-ui.html",
       "pastor-ui.html",
       "build/icon.png",
+      "build/icon.icns",
       "package.json"
     ],
     "extraResources": [
@@ -67,6 +72,54 @@
         }
       ]
     },
+    "mac": {
+      "icon": "build/icon.icns",
+      "category": "public.app-category.utilities",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "contents": [
+        {
+          "x": 130,
+          "y": 220
+        },
+        {
+          "x": 410,
+          "y": 220,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "AudioVideo",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
@@ -77,7 +130,7 @@
     "publish": {
       "provider": "github",
       "owner": "diazguifforfdy",
-      "repo": "proyektor-iclvd-g4",
+      "repo": "vision-iclvd",
       "releaseType": "release"
     }
   },

@@ -2,12 +2,14 @@ import React, { useState, useEffect } from 'react';
 import {
   Settings, Heart, Wifi, X, Sparkles, RotateCcw, FolderOpen, ExternalLink, QrCode,
   ChevronRight, Monitor, Smartphone, Copy, Check, Shield, Database, RefreshCw,
+  Globe, Users,
 } from 'lucide-react';
 import { useStore } from '../../store';
 import { AMBIENT_PRESETS } from '../AmbientBackground';
 import { FUENTES } from '../../utils/songUtils';
 
 const PAYPAL_URL = 'https://www.paypal.com/donate/?hosted_button_id=REEMPLAZAR_AQUI';
+const WEBSITE_URL = 'https://diazguifforfdy.github.io/vision-iclvd/';
 
 function abrirEnlaceExterno(url) {
   if (typeof window !== 'undefined' && window.electronAPI?.openExternal) {
@@ -563,18 +565,53 @@ export default function SettingsDrawer({
       {/* ================= TAB 3: ACERCA DE & RESPALDOS ================= */}
       {settingsTab === 'acerca' && (
         <div className="p-5 max-h-[65vh] overflow-y-auto custom-scrollbar space-y-4">
-          <div className="bg-zinc-800/40 border border-zinc-800 rounded-xl p-5">
+          <div className="bg-zinc-800/40 border border-zinc-800 rounded-xl p-5 space-y-3">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 overflow-hidden">
+              <div className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 overflow-hidden bg-zinc-900/60 p-1 border border-zinc-700/50">
                 <img src="./icon.png" alt="Vision ICLVD" className="w-full h-full object-contain" />
               </div>
               <div className="min-w-0">
                 <h3 className="text-base font-bold text-zinc-100">Vision ICLVD</h3>
                 <p className="text-xs text-zinc-400">
-                  v{versionApp || '1.2.0'} · Proyección audiovisual, Control Remoto WiFi, Atril con Acordes y Plan de Servicio
+                  v{versionApp || '1.3.0'} · Software de proyección ministerial, 100% offline y gratuito
                 </p>
               </div>
             </div>
+
+            <div className="flex flex-wrap gap-2 pt-1 border-t border-zinc-800/80">
+              <button
+                onClick={() => abrirEnlaceExterno(WEBSITE_URL)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-700/80 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition"
+              >
+                <Globe size={13} className="text-emerald-400" /> Sitio Oficial
+              </button>
+              <button
+                onClick={() => abrirEnlaceExterno(`${WEBSITE_URL}#cursos`)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-700/80 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition"
+              >
+                <Sparkles size={13} className="text-amber-400" /> Mini Cursos
+              </button>
+              <button
+                onClick={() => abrirEnlaceExterno(`${WEBSITE_URL}#comunidad`)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-700/80 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition"
+              >
+                <Users size={13} className="text-blue-400" /> Comunidad y Sugerencias
+              </button>
+            </div>
+          </div>
+
+          {/* Sobre el Desarrollador y Propósito Ministerial */}
+          <div className="bg-zinc-800/40 border border-zinc-800 rounded-xl p-5 space-y-2.5">
+            <div className="flex items-center gap-2">
+              <Sparkles size={16} className="text-amber-400" />
+              <h4 className="text-sm font-bold text-zinc-100">Propósito Ministerial y Desarrollo</h4>
+            </div>
+            <p className="text-xs text-zinc-300 leading-relaxed">
+              Desarrollado y mantenido por <strong className="text-zinc-100">Guifforf Diaz</strong> como un servicio voluntario para equipar a las congregaciones de habla hispana con una herramienta técnica confiable, digna, rápida y 100% gratuita.
+            </p>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              El objetivo de Vision ICLVD es eliminar las barreras de licencias costosas y suscripciones comerciales, proveyendo a operadores, pastores y músicos una herramienta completa que funcione totalmente sin Internet en cada culto para la edificación de la Iglesia.
+            </p>
           </div>
 
           {/* Estado de la Base de Mensajes */}
