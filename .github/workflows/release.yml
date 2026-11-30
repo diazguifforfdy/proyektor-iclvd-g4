@@ -12,8 +12,10 @@ jobs:
   release-win:
     runs-on: windows-latest
     steps:
-      - name: Checkout código
+      - name: Checkout código (con historial para base de mensajes)
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Configurar Node.js 20
         uses: actions/setup-node@v4
@@ -23,6 +25,12 @@ jobs:
 
       - name: Instalar dependencias
         run: npm ci
+
+      - name: Generar base de datos de mensajes (SQLite + FTS5)
+        run: npm run ensure-db
+
+      - name: Ejecutar pruebas unitarias
+        run: npm test
 
       - name: Compilar y publicar Release en GitHub
         env:

@@ -1,0 +1,355 @@
+// Servidor local WiFi para Control Remoto (Celular/Tablet) y Stage Display (Atril de Músicos).
+// 100% offline sobre la red LAN local: sin nube, sin apps de tiendas, baja latencia vía SSE + REST.
+
+const http = require('http');
+const os = require('os');
+const fs = require('fs');
+const path = require('path');
+const QRCode = require('qrcode');
+
+const ALLOWED_COMMANDS = new Set([
+  'next',
+  'prev',
+  'select-slide',
+  'select-setlist',
+  'toggle-blackout',
+  'toggle-text',
+  'clear',
+  'alert-show',
+  'alert-hide',
+  'timer-start',
+  'timer-pause',
+  'timer-reset',
+]);
+
+function getLocalIPv4Addresses() {
+  const nets = os.networkInterfaces();
+  const candidates = [];
+
+  for (const [name, list] of Object.entries(nets)) {
+    if (!Array.isArray(list)) continue;
+    for (const info of list) {
+      if (info.family !== 'IPv4' || info.internal) continue;
+      // Prioriza direcciones de red local típicas (WiFi/LAN) sobre adaptadores virtuales
+      const lower = name.toLowerCase();
+      let priority = 2;
+      if (lower.includes('wi-fi') || lower.includes('wifi') || lower.includes('wlan') || lower.includes('en0')) {
+        priority = 0;
+      } else if (lower.includes('eth') || lower.includes('lan') || lower.includes('ethernet')) {
+        priority = 1;
+      } else if (lower.includes('docker') || lower.includes('veth') || lower.includes('vmware') || lower.includes('virtual') || lower.includes('wsl')) {
+        priority = 5;
+      }
+      candidates.push({ name, address: info.address, priority });
+    }
+  }
+
+  candidates.sort((a, b) => a.priority - b.priority);
+  return candidates;
+}
+
+class RemoteServer {
+  constructor({ onCommand, onClientsChange } = {}) {
+    this.server = null;
+    this.running = false;
+    this.port = 3550;
+    this.pin = '';
+    this.onCommand = typeof onCommand === 'function' ? onCommand : () => {};
+    this.onClientsChange = typeof onClientsChange === 'function' ? onClientsChange : () => {};
+    this.clients = new Map(); // clientId -> { id, res, ip, role, device, connectedAt }
+    this.nextClientId = 1;
+    this.latestState = {
+      texto: 'Dios te bendiga, eres Bienvenido',
+      textoConAcordes: 'Dios te bendiga, eres Bienvenido',
+      titulo: '',
+      tonoActual: '',
+      etiquetaSeccion: '',
+      siguienteTexto: '',
+      siguienteEtiqueta: '',
+      isBlackout: false,
+      showText: true,
+      alertaEmergencia: { visible: false, texto: '' },
+      slides: [],
+      activeSlideIndex: -1,
+      setlist: [],
+      planServicio: { horaInicio: '19:00', nombreServicio: 'Servicio General', notasGenerales: '' },
+      stageTimer: { running: false, durationSec: 1800, remainingSec: 1800, label: 'Predicación', endsAt: null },
+    };
+    this.keepAliveTimer = null;
+  }
+
+  _readUiHtml() {
+    const htmlPath = path.join(__dirname, 'remote-ui.html');
+    return fs.readFileSync(htmlPath, 'utf8');
+  }
+
+  _notifyClientsChange() {
+    const list = Array.from(this.clients.values()).map((c) => ({
+      id: c.id,
+      ip: c.ip,
+      role: c.role,
+      device: c.device,
+      connectedAt: c.connectedAt,
+    }));
+    this.onClientsChange(list);
+  }
+
+  _broadcast(eventName, data) {
+    if (!this.running || this.clients.size === 0) return;
+    const payload = `event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`;
+    for (const [id, client] of this.clients.entries()) {
+      try {
+        client.res.write(payload);
+      } catch {
+        this.clients.delete(id);
+      }
+    }
+  }
+
+  updateState(partialState) {
+    if (!partialState || typeof partialState !== 'object') return;
+    this.latestState = { ...this.latestState, ...partialState };
+    this._broadcast('state', { ...this.latestState, pinRequired: Boolean(this.pin) });
+  }
+
+  setPin(pin) {
+    this.pin = String(pin || '').replace(/\D/g, '').slice(0, 6);
+    this._broadcast('state', { ...this.latestState, pinRequired: Boolean(this.pin) });
+  }
+
+  async getStatus() {
+    const ips = getLocalIPv4Addresses();
+    const primaryIp = ips[0]?.address || '127.0.0.1';
+    const remoteUrl = `http://${primaryIp}:${this.port}/`;
+    const stageUrl = `http://${primaryIp}:${this.port}/?mode=stage`;
+
+    let qrRemoteSvg = '';
+    let qrStageSvg = '';
+    if (this.running) {
+      try {
+        qrRemoteSvg = await QRCode.toString(remoteUrl, {
+          type: 'svg',
+          margin: 1,
+          width: 180,
+          color: { dark: '#0f172a', light: '#ffffff' },
+        });
+        qrStageSvg = await QRCode.toString(stageUrl, {
+          type: 'svg',
+          margin: 1,
+          width: 180,
+          color: { dark: '#0f172a', light: '#ffffff' },
+        });
+      } catch (err) {
+        console.warn('[remote-server] error generando QR:', err?.message || err);
+      }
+    }
+
+    return {
+      running: this.running,
+      port: this.port,
+      pin: this.pin,
+      pinRequired: Boolean(this.pin),
+      primaryIp,
+      addresses: ips,
+      remoteUrl,
+      stageUrl,
+      qrRemoteSvg,
+      qrStageSvg,
+      clients: Array.from(this.clients.values()).map((c) => ({
+        id: c.id,
+        ip: c.ip,
+        role: c.role,
+        device: c.device,
+        connectedAt: c.connectedAt,
+      })),
+    };
+  }
+
+  _parseDeviceLabel(ua = '') {
+    const s = String(ua);
+    if (/iPad/i.test(s)) return 'iPad';
+    if (/iPhone/i.test(s)) return 'iPhone';
+    if (/Android/i.test(s)) return /Mobile/i.test(s) ? 'Android Móvil' : 'Android Tablet';
+    if (/Windows/i.test(s)) return 'Windows';
+    if (/Macintosh/i.test(s)) return 'Mac';
+    return 'Dispositivo Web';
+  }
+
+  async start({ port = 3550, pin = '' } = {}) {
+    if (this.running) {
+      if (pin !== undefined) this.setPin(pin);
+      return this.getStatus();
+    }
+
+    this.port = Math.max(1024, Math.min(65535, Number(port) || 3550));
+    this.pin = String(pin || '').replace(/\D/g, '').slice(0, 6);
+
+    const server = http.createServer((req, res) => {
+      const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+      const pathname = urlObj.pathname;
+
+      // CORS básico para herramientas locales
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-ICLVD-Pin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+
+      // 1) App web móvil (Control Remoto + Plan de Servicio + Stage Display con Acordes)
+      if (req.method === 'GET' && (pathname === '/' || pathname === '/remote' || pathname === '/stage')) {
+        try {
+          const html = this._readUiHtml();
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(html);
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('Error cargando interfaz remota: ' + (err.message || err));
+        }
+        return;
+      }
+
+      // 2) Manifest PWA para instalar como acceso directo en móvil/tablet
+      if (req.method === 'GET' && pathname === '/manifest.json') {
+        const manifest = {
+          name: 'Vision ICLVD Remoto & Atril',
+          short_name: 'Vision ICLVD',
+          start_url: '/',
+          display: 'standalone',
+          background_color: '#070a0f',
+          theme_color: '#059669',
+        };
+        res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8' });
+        res.end(JSON.stringify(manifest));
+        return;
+      }
+
+      // 3) Snapshot inicial JSON
+      if (req.method === 'GET' && pathname === '/api/state') {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ ...this.latestState, pinRequired: Boolean(this.pin) }));
+        return;
+      }
+
+      // 4) Stream SSE en tiempo real
+      if (req.method === 'GET' && pathname === '/api/events') {
+        const role = urlObj.searchParams.get('role') === 'stage' ? 'Músico / Atril' : 'Control Remoto';
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+        });
+        res.write('\n');
+
+        const id = this.nextClientId++;
+        const rawIp = String(req.socket?.remoteAddress || '').replace(/^::ffff:/, '');
+        const client = {
+          id,
+          res,
+          ip: rawIp || 'LAN',
+          role,
+          device: this._parseDeviceLabel(req.headers['user-agent']),
+          connectedAt: Date.now(),
+        };
+        this.clients.set(id, client);
+        this._notifyClientsChange();
+
+        // Envía estado inicial de inmediato
+        res.write(`event: state\ndata: ${JSON.stringify({ ...this.latestState, pinRequired: Boolean(this.pin) })}\n\n`);
+
+        req.on('close', () => {
+          this.clients.delete(id);
+          this._notifyClientsChange();
+        });
+        return;
+      }
+
+      // 5) Comandos desde el celular/tablet hacia Vision ICLVD
+      if (req.method === 'POST' && pathname === '/api/command') {
+        if (this.pin) {
+          const sentPin = String(req.headers['x-iclvd-pin'] || '').trim();
+          if (sentPin !== this.pin) {
+            res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'PIN incorrecto o requerido.', pinRequired: true }));
+            return;
+          }
+        }
+
+        let body = '';
+        req.on('data', (chunk) => {
+          body += chunk;
+          if (body.length > 32768) req.destroy();
+        });
+        req.on('end', () => {
+          try {
+            const parsed = JSON.parse(body || '{}');
+            const action = String(parsed.action || '');
+            if (!ALLOWED_COMMANDS.has(action)) {
+              res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+              res.end(JSON.stringify({ ok: false, error: 'Comando no permitido.' }));
+              return;
+            }
+            this.onCommand({ action, payload: parsed.payload ?? null });
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: true }));
+          } catch (err) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'JSON inválido.' }));
+          }
+        });
+        return;
+      }
+
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('No encontrado');
+    });
+
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(this.port, '0.0.0.0', () => {
+        server.removeListener('error', reject);
+        resolve();
+      });
+    });
+
+    this.server = server;
+    this.running = true;
+    this.keepAliveTimer = setInterval(() => {
+      for (const [id, client] of this.clients.entries()) {
+        try {
+          client.res.write(': ping\n\n');
+        } catch {
+          this.clients.delete(id);
+        }
+      }
+    }, 15000);
+
+    return this.getStatus();
+  }
+
+  async stop() {
+    if (this.keepAliveTimer) {
+      clearInterval(this.keepAliveTimer);
+      this.keepAliveTimer = null;
+    }
+    for (const client of this.clients.values()) {
+      try { client.res.end(); } catch {}
+    }
+    this.clients.clear();
+    this._notifyClientsChange();
+
+    if (this.server) {
+      await new Promise((resolve) => {
+        this.server.close(() => resolve());
+      });
+      this.server = null;
+    }
+    this.running = false;
+    return this.getStatus();
+  }
+}
+
+module.exports = { RemoteServer, getLocalIPv4Addresses };

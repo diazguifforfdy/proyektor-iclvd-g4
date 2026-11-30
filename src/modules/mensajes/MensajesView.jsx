@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useStore } from '../../store';
-import { Search, X, FileText, BookMarked, ListPlus } from 'lucide-react';
+import { Search, X, FileText, BookMarked, ListPlus, Upload, RotateCcw, Database } from 'lucide-react';
 
 const ANIOS = Array.from({ length: 1965 - 1947 + 1 }, (_, i) => 1947 + i);
 
@@ -58,6 +58,50 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
   const [parrafoObjetivo, setParrafoObjetivo] = useState(null);
   const [parrafoIrA, setParrafoIrA] = useState('');
   const [cargando, setCargando] = useState(true);
+  const [importandoDb, setImportandoDb] = useState(false);
+
+  const cargarLista = useCallback(() => {
+    if (!api) { setCargando(false); return; }
+    setCargando(true);
+    api.lista(anio || null)
+      .then((r) => {
+        if (r && r.error) { setError(r.error); setLista([]); }
+        else { setError(null); setLista(Array.isArray(r) ? r : []); }
+      })
+      .catch((e) => { setError(String(e)); setLista([]); })
+      .finally(() => setCargando(false));
+  }, [anio, api]);
+
+  const handleImportarDb = async () => {
+    if (!api?.importDb) return;
+    setImportandoDb(true);
+    try {
+      const res = await api.importDb();
+      if (res && res.error) {
+        setError(res.error);
+      } else if (res && res.ok) {
+        setError(null);
+        cargarLista();
+      }
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setImportandoDb(false);
+    }
+  };
+
+  const handleRecargarDb = async () => {
+    if (!api?.reload) { cargarLista(); return; }
+    setCargando(true);
+    setError(null);
+    const res = await api.reload();
+    if (res && !res.ok && res.error) {
+      setError(res.error);
+      setCargando(false);
+    } else {
+      cargarLista();
+    }
+  };
 
   // Búsqueda con debounce
   useEffect(() => {
@@ -76,15 +120,8 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
 
   // Lista de mensajes por año
   useEffect(() => {
-    if (!api) { setCargando(false); return; }
-    api.lista(anio || null)
-      .then((r) => {
-        if (r && r.error) { setError(r.error); setLista([]); }
-        else { setError(null); setLista(Array.isArray(r) ? r : []); }
-      })
-      .catch((e) => { setError(String(e)); setLista([]); })
-      .finally(() => setCargando(false));
-  }, [anio, api]);
+    cargarLista();
+  }, [cargarLista]);
 
   const abrirMensaje = (mensajeId, parrafoNumero) => {
     if (!api) return;
@@ -131,13 +168,19 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
     return slides;
   }, [abierto]);
 
-  // Proyecta una diapositiva (párrafo completo o fragmento)
+  // Proyecta una diapositiva (párrafo completo o fragmento) e informa la siguiente al Stage Display
   const proyectarDiapositiva = (slide) => {
     if (!abierto) return;
     const codigo = abierto.mensaje?.codigo || '';
     const titulo = abierto.mensaje?.titulo || '';
     const tituloCompleto = `${codigo} ${titulo} (Párr. ${slide.etiqueta})`.trim();
-    enviarTexto(slide.texto, tituloCompleto);
+    const idx = diapositivas.findIndex((s) => s.etiqueta === slide.etiqueta);
+    const nextSlide = idx >= 0 && idx + 1 < diapositivas.length ? diapositivas[idx + 1] : null;
+    enviarTexto(slide.texto, tituloCompleto, {
+      etiquetaSeccion: `Párr. ${slide.etiqueta}`,
+      siguienteTexto: nextSlide ? nextSlide.texto : '',
+      siguienteEtiqueta: nextSlide ? `Párr. ${nextSlide.etiqueta}` : '',
+    });
     setParrafoActivoNumero(slide.etiqueta);
   };
 
@@ -250,6 +293,18 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
           <option value="">Todas las fuentes</option>
           {fuentes.map((f) => <option key={f} value={f}>{f}</option>)}
         </select>
+        {api?.importDb && (
+          <button
+            type="button"
+            onClick={handleImportarDb}
+            disabled={importandoDb}
+            title="Importar o actualizar archivo de base de datos mensajes.db"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-800/70 hover:bg-emerald-600/20 border border-zinc-700 hover:border-emerald-500/40 text-xs font-semibold text-zinc-300 hover:text-emerald-200 transition shrink-0"
+          >
+            <Database size={14} />
+            {importandoDb ? 'Importando...' : 'Cargar .db'}
+          </button>
+        )}
       </div>
       {/* (b) Resultados / lista + (c) Lector */}
       <div className="flex-1 flex overflow-hidden min-w-0">
@@ -261,8 +316,28 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
           </div>
           <div className="flex-1 overflow-y-auto p-2 custom-scrollbar space-y-1">
             {error && (
-              <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs">
-                {error}
+              <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-red-200 text-xs space-y-3">
+                <div className="font-semibold text-red-300">Base de Mensajes no disponible</div>
+                <p className="text-red-200/80 leading-relaxed">{error}</p>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {api?.importDb && (
+                    <button
+                      type="button"
+                      onClick={handleImportarDb}
+                      disabled={importandoDb}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition"
+                    >
+                      <Upload size={13} /> {importandoDb ? 'Importando...' : 'Importar mensajes.db'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleRecargarDb}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold transition"
+                  >
+                    <RotateCcw size={13} /> Reintentar
+                  </button>
+                </div>
               </div>
             )}
             {termino.trim() ? (

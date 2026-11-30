@@ -4,8 +4,8 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
-// Helper para suscribirse a un canal del updater (retorna función de limpieza)
-function onUpdater(channel, callback) {
+// Helper para suscribirse a un canal IPC con limpieza automática
+function onChannel(channel, callback) {
   const listener = (_event, data) => callback(data);
   ipcRenderer.on(channel, listener);
   return () => ipcRenderer.removeListener(channel, listener);
@@ -13,12 +13,9 @@ function onUpdater(channel, callback) {
 
 contextBridge.exposeInMainWorld('electronAPI', {
   // ---------- Proyector: sincronización en tiempo real ----------
-  // El operador envía el estado del proyector al proceso principal.
   sendToProjector: (data) => ipcRenderer.send('update-projector', data),
 
-  // El proyector se suscribe a las actualizaciones que reenvía el proceso principal.
   onProjectorUpdate: (callback) => {
-    // Evita acumular listeners duplicados (útil con hot-reload / StrictMode).
     ipcRenderer.removeAllListeners('sync-projector');
     ipcRenderer.on('sync-projector', (_event, data) => callback(data));
     return () => ipcRenderer.removeAllListeners('sync-projector');
@@ -35,16 +32,28 @@ contextBridge.exposeInMainWorld('electronAPI', {
   deleteImage: (filename) => ipcRenderer.invoke('images/delete', filename),
   generateImage: (payload) => ipcRenderer.invoke('images/generate', payload),
 
-  // ---------- Abrir enlaces externos en el navegador (sin bloquear la app) ----------
+  // ---------- Abrir enlaces externos en el navegador ----------
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
 
-  // ---------- Abrir / reubicar la ventana del proyector (hot-plug HDMI y multipantalla) ----------
+  // ---------- Proyector multipantalla / PiP ----------
   listDisplays: () => ipcRenderer.invoke('displays:list'),
   openProjector: (opts) => ipcRenderer.invoke('projector-open', opts),
   closeProjector: () => ipcRenderer.invoke('projector:close'),
   getProjectorStatus: () => ipcRenderer.invoke('projector:status'),
   toggleProjectorFullscreen: () => ipcRenderer.invoke('projector:toggle-fullscreen'),
-  onProjectorState: (callback) => onUpdater('projector:state', callback),
+  setProjectorAlwaysOnTop: (flag) => ipcRenderer.invoke('projector:set-always-on-top', flag),
+  onProjectorState: (callback) => onChannel('projector:state', callback),
+
+  // ---------- Control Remoto WiFi & Stage Display (Celular / Tablet) ----------
+  remote: {
+    start: (opts) => ipcRenderer.invoke('remote:start', opts),
+    stop: () => ipcRenderer.invoke('remote:stop'),
+    status: () => ipcRenderer.invoke('remote:status'),
+    setPin: (pin) => ipcRenderer.invoke('remote:set-pin', pin),
+    syncState: (payload) => ipcRenderer.send('remote:sync-state', payload),
+    onCommand: (callback) => onChannel('remote:command', callback),
+    onClientsChange: (callback) => onChannel('remote:clients', callback),
+  },
 
   // ---------- Biblia bilingüe (inglés offline) ----------
   loadEnglishBible: () => ipcRenderer.invoke('bible/load-english'),
@@ -53,7 +62,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // ---------- Asistente de audio (transcripción Whisper local/nube sin CORS) ----------
   transcribeAudio: (payload) => ipcRenderer.invoke('audio/transcribe', payload),
 
-  // ---------- Portabilidad: exportar/importar Lista de Culto y abrir carpeta de datos ----------
+  // ---------- Portabilidad: exportar/importar Lista de Culto y respaldos ----------
   saveSetlist: (data) => ipcRenderer.invoke('setlist/save', data),
   loadSetlist: () => ipcRenderer.invoke('setlist/load'),
   openDataFolder: () => ipcRenderer.invoke('open-data-folder'),
@@ -67,16 +76,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
   downloadUpdate: () => ipcRenderer.invoke('updater:download'),
   installUpdate: () => ipcRenderer.invoke('updater:install'),
   getVersion: () => ipcRenderer.invoke('app:version'),
-  onUpdaterAvailable: (callback) => onUpdater('updater:available', callback),
-  onUpdaterProgress: (callback) => onUpdater('updater:progress', callback),
-  onUpdaterDownloaded: (callback) => onUpdater('updater:downloaded', callback),
-  onUpdaterNotAvailable: (callback) => onUpdater('updater:not-available', callback),
-  onUpdaterError: (callback) => onUpdater('updater:error', callback),
+  onUpdaterAvailable: (callback) => onChannel('updater:available', callback),
+  onUpdaterProgress: (callback) => onChannel('updater:progress', callback),
+  onUpdaterDownloaded: (callback) => onChannel('updater:downloaded', callback),
+  onUpdaterNotAvailable: (callback) => onChannel('updater:not-available', callback),
+  onUpdaterError: (callback) => onChannel('updater:error', callback),
 
   // ---------- Mensajes (base de datos SQLite + FTS5) ----------
   mensajes: {
     buscar: (termino) => ipcRenderer.invoke('mensajes:buscar', termino),
     contenido: (mensajeId) => ipcRenderer.invoke('mensajes:contenido', mensajeId),
     lista: (anio) => ipcRenderer.invoke('mensajes:lista', anio),
+    status: () => ipcRenderer.invoke('mensajes:status'),
+    reload: () => ipcRenderer.invoke('mensajes:reload'),
+    importDb: () => ipcRenderer.invoke('mensajes:import-db'),
   },
 });

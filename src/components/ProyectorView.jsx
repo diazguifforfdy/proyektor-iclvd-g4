@@ -1,8 +1,26 @@
-import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
+import React, { useState, useEffect, useRef, useLayoutEffect, useMemo } from 'react';
 import { useStore, PROJECTOR_SYNC_KEYS } from '../store';
 import AmbientBackground from './AmbientBackground';
+import { stripChords } from '../utils/chords';
 
 export const PROJECTOR_BROADCAST_CHANNEL = 'vision-iclvd-projector-v1';
+
+function hexToRgba(hex, alpha = 0.85) {
+  const clean = String(hex || '#000000').replace('#', '').trim();
+  if (clean.length === 3) {
+    const r = parseInt(clean[0] + clean[0], 16);
+    const g = parseInt(clean[1] + clean[1], 16);
+    const b = parseInt(clean[2] + clean[2], 16);
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+  if (clean.length === 6) {
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+  return `rgba(0,0,0,${alpha})`;
+}
 
 function ProjectorClock() {
   const format = () =>
@@ -32,14 +50,21 @@ export default function ProyectorView() {
     negrita,
     autoSize,
     tamanoLetra,
+    tamanoMaximoAuto,
     mayusculas,
     colorTexto,
     colorSombra,
+    sombraBlur,
+    sombraOpacidad,
+    interlineado,
     paddingSuperior,
     paddingLateral,
     strokeWidth,
     strokeColor,
     alineacionVertical,
+    alineacionHorizontal,
+    aspectRatio,
+    mostrarGuiasSeguras,
     alertaEmergencia,
     iluminacion,
     modoImagen,
@@ -48,18 +73,48 @@ export default function ProyectorView() {
     velocidadCintillo,
   } = useStore();
 
-  const containerRef = useRef(null);
+  const canvasRef = useRef(null);
   const blockRef = useRef(null);
+  const animRef = useRef(null);
   const textRef = useRef(null);
   const subTextRef = useRef(null);
   const wordMeasureRef = useRef(null);
-  const [fontSize, setFontSize] = useState(64);
-  const [slideKey, setSlideKey] = useState(0);
+  const [fontSize, setFontSize] = useState(48);
 
-  // Dispara animación discreta cuando cambia el contenido proyectado
+  // Limpia cualquier etiqueta de acordes [G], [Am7] antes de proyectar al público
+  const textoLimpio = useMemo(() => stripChords(texto || ''), [texto]);
+  const textoSecundarioLimpio = useMemo(() => stripChords(textoSecundario || ''), [textoSecundario]);
+  const hasBilingual = Boolean(textoSecundarioLimpio && textoSecundarioLimpio.trim());
+
+  // Animación GPU suave sin desmontar el nodo DOM (evita referencias obsoletas en ResizeObserver)
   useEffect(() => {
-    setSlideKey((k) => k + 1);
-  }, [texto, textoSecundario, titulo]);
+    const el = animRef.current;
+    if (!el || typeof el.animate !== 'function' || transicion === 'none') return;
+    try {
+      if (transicion === 'slide') {
+        el.animate(
+          [
+            { opacity: 0, transform: 'translate3d(0, 14px, 0)' },
+            { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+          ],
+          { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        );
+      } else if (transicion === 'zoom') {
+        el.animate(
+          [
+            { opacity: 0, transform: 'scale(0.975)' },
+            { opacity: 1, transform: 'scale(1)' },
+          ],
+          { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        );
+      } else {
+        el.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: 340,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        });
+      }
+    } catch { /* ignore */ }
+  }, [textoLimpio, textoSecundarioLimpio, titulo, transicion]);
 
   // Sincronización dual:
   // 1) Offline / Escritorio: Electron IPC nativo
@@ -92,7 +147,6 @@ export default function ProyectorView() {
             applyPayload(msg.payload);
           }
         };
-        // Pide el estado actual al operador (útil si el proyector web se abrió después)
         bc.postMessage({ type: 'REQUEST_STATE' });
       } catch { /* ignore */ }
     }
@@ -105,43 +159,62 @@ export default function ProyectorView() {
     };
   }, []);
 
-  const hasBilingual = Boolean(textoSecundario && String(textoSecundario).trim());
-
-  // Auto-fit corregido: incluye mayusculas, strokeWidth y texto bilingüe (ES + EN)
+  // Auto-fit blindado: lee refs en vivo, descuenta barra inferior y márgenes de seguridad,
+  // evita palabras partidas y restaura el tamaño ganador exacto en el DOM.
   useLayoutEffect(() => {
     if (!autoSize) return;
-    const container = containerRef.current;
-    const block = blockRef.current;
-    const el = textRef.current;
-    if (!container || !block || !el) return;
+    let cancelled = false;
 
     const fit = () => {
-      const maxW = container.clientWidth;
-      const maxH = container.clientHeight - (mostrarBarraInferior ? 56 : 0);
-      const allWords = `${texto || ''} ${hasBilingual ? textoSecundario : ''}`.split(/\s+/).filter(Boolean);
+      if (cancelled) return;
+      const canvas = canvasRef.current;
+      const block = blockRef.current;
+      const el = textRef.current;
+      if (!canvas || !block || !el) return;
+
+      const maxW = canvas.clientWidth;
+      const maxH = canvas.clientHeight;
+      if (maxW < 40 || maxH < 40) return;
+
+      const bottomReserve = mostrarBarraInferior ? Math.max(44, Math.round(maxH * 0.08)) : 0;
+      const safeH = Math.max(60, maxH - bottomReserve - 10);
+
+      const allWords = `${textoLimpio} ${hasBilingual ? textoSecundarioLimpio : ''}`
+        .split(/\s+/)
+        .filter(Boolean);
       let palabraMasLarga = '';
       for (const p of allWords) {
         if (p.length > palabraMasLarga.length) palabraMasLarga = p;
       }
-      const padX = (paddingLateral / 100) * maxW;
-      const contentW = Math.max(200, maxW - 2 * padX);
 
-      const mide = (size) => {
+      const padX = ((paddingLateral ?? 8) / 100) * maxW;
+      const contentW = Math.max(120, maxW - 2 * padX - 8);
+
+      // Techo adaptativo según la altura real de la ventana y preferencia del operador
+      const prefMax = Number(tamanoMaximoAuto) || 112;
+      const viewportCap = Math.max(36, Math.round(maxH * (hasBilingual ? 0.13 : 0.17)));
+      const hiLimit = Math.min(prefMax, viewportCap);
+
+      const applySize = (size) => {
         el.style.fontSize = `${size}px`;
         if (subTextRef.current) {
-          subTextRef.current.style.fontSize = `${Math.max(16, Math.round(size * 0.66))}px`;
+          subTextRef.current.style.fontSize = `${Math.max(14, Math.round(size * 0.65))}px`;
         }
+      };
+
+      const mide = (size) => {
+        applySize(size);
         if (wordMeasureRef.current && palabraMasLarga) {
           wordMeasureRef.current.style.fontSize = `${size}px`;
           wordMeasureRef.current.style.textTransform = mayusculas ? 'uppercase' : 'none';
           wordMeasureRef.current.textContent = palabraMasLarga;
-          if (wordMeasureRef.current.offsetWidth > contentW + 2) return false;
+          if (wordMeasureRef.current.offsetWidth > contentW) return false;
         }
-        return block.scrollHeight <= maxH + 2 && block.scrollWidth <= maxW + 2;
+        return block.scrollHeight <= safeH && block.scrollWidth <= maxW + 1;
       };
 
-      let lo = 18;
-      let hi = hasBilingual ? 140 : 220;
+      let lo = 14;
+      let hi = Math.max(lo, hiLimit);
       let best = lo;
       while (lo <= hi) {
         const mid = (lo + hi) >> 1;
@@ -152,25 +225,40 @@ export default function ProyectorView() {
           hi = mid - 1;
         }
       }
+
+      // Aplica explícitamente el tamaño óptimo en el DOM (incluso si state no cambia)
+      applySize(best);
       setFontSize(best);
     };
 
     fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(container);
+    const rafId = requestAnimationFrame(fit);
+
+    const canvas = canvasRef.current;
+    const ro = canvas ? new ResizeObserver(fit) : null;
+    if (ro && canvas) ro.observe(canvas);
     window.addEventListener('resize', fit);
+
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(fit).catch(() => {});
+    }
+
     return () => {
-      ro.disconnect();
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+      if (ro) ro.disconnect();
       window.removeEventListener('resize', fit);
     };
   }, [
-    texto,
+    textoLimpio,
     titulo,
-    textoSecundario,
+    textoSecundarioLimpio,
     tituloSecundario,
     hasBilingual,
     showText,
     autoSize,
+    tamanoMaximoAuto,
+    interlineado,
     paddingSuperior,
     paddingLateral,
     fuente,
@@ -178,27 +266,29 @@ export default function ProyectorView() {
     mayusculas,
     strokeWidth,
     mostrarBarraInferior,
+    aspectRatio,
   ]);
 
-  const fontSizePx = autoSize ? fontSize : (tamanoLetra || 76);
-  const secondaryFontPx = Math.max(18, Math.round(fontSizePx * 0.66));
+  const fontSizePx = autoSize ? fontSize : (tamanoLetra || 64);
+  const secondaryFontPx = Math.max(14, Math.round(fontSizePx * 0.65));
+  const lineH = Number(interlineado) || 1.18;
+
   const alignItems =
     alineacionVertical === 'top'
       ? 'flex-start'
       : alineacionVertical === 'bottom'
       ? 'flex-end'
       : 'center';
+
+  const textAlign =
+    alineacionHorizontal === 'left'
+      ? 'left'
+      : alineacionHorizontal === 'right'
+      ? 'right'
+      : 'center';
+
   const backgroundSize =
     modoImagen === 'cover' ? 'cover' : modoImagen === 'fill' ? '100% 100%' : 'contain';
-
-  const transitionClass =
-    transicion === 'slide'
-      ? 'proj-enter-slide'
-      : transicion === 'zoom'
-      ? 'proj-enter-zoom'
-      : transicion === 'fade'
-      ? 'proj-enter-fade'
-      : '';
 
   const isCustomImage = typeof fondo === 'string' && fondo.includes('url(');
   const useAmbient = !isCustomImage && ambientePreset && ambientePreset !== 'ninguno';
@@ -208,149 +298,205 @@ export default function ProyectorView() {
       ? `${titulo}  ·  ${tituloSecundario}`
       : titulo;
 
+  const blurPx = Number(sombraBlur ?? 22);
+  const shadowAlpha = Math.max(0, Math.min(1, Number(sombraOpacidad ?? 85) / 100));
+  const shadowPrimary = hexToRgba(colorSombra, shadowAlpha);
+  const shadowHalo = `rgba(0,0,0,${(shadowAlpha * 0.65).toFixed(2)})`;
+  const computedTextShadow =
+    blurPx > 0 || shadowAlpha > 0
+      ? `0 ${Math.round(blurPx * 0.25)}px ${blurPx}px ${shadowPrimary}, 0 0 ${Math.round(blurPx * 1.9)}px ${shadowHalo}`
+      : 'none';
+
+  // Contenedor con relación de aspecto forzada (16:9 / 4:3) o pantalla completa automática
+  const canvasStyle =
+    aspectRatio === '16:9'
+      ? { aspectRatio: '16 / 9', maxWidth: '100vw', maxHeight: '100vh', width: 'min(100vw, calc(100vh * 16 / 9))', height: 'min(100vh, calc(100vw * 9 / 16))' }
+      : aspectRatio === '4:3'
+      ? { aspectRatio: '4 / 3', maxWidth: '100vw', maxHeight: '100vh', width: 'min(100vw, calc(100vh * 4 / 3))', height: 'min(100vh, calc(100vw * 3 / 4))' }
+      : { width: '100%', height: '100%' };
+
   return (
     <div
-      ref={containerRef}
       onDoubleClick={() => window.electronAPI?.toggleProjectorFullscreen?.()}
-      className="relative h-screen w-screen overflow-hidden bg-black select-none flex justify-center proyector-fondo"
-      style={{
-        background: useAmbient ? '#030507' : fondo,
-        backgroundSize,
-        color: colorTexto,
-        alignItems,
-      }}
+      className="relative h-screen w-screen overflow-hidden bg-black select-none flex items-center justify-center"
     >
-      {/* Capa de ambiente minimalista (ondas aurora GPU) */}
-      {useAmbient && <AmbientBackground preset={ambientePreset} />}
-
-      {/* Atenuador / Dimmer suave */}
       <div
-        className="absolute inset-0 bg-black pointer-events-none transition-opacity duration-500"
-        style={{ opacity: (100 - (iluminacion ?? 100)) / 100 }}
-      />
-
-      {/* Contenido principal proyectado */}
-      <div
-        ref={blockRef}
-        className="relative z-10 w-full text-center break-normal transition-opacity duration-500 ease-out"
+        ref={canvasRef}
+        className="relative overflow-hidden flex justify-center proyector-fondo"
         style={{
-          opacity: showText && !isBlackout ? 1 : 0,
-          padding: `${paddingSuperior}vh ${paddingLateral}vw`,
-          paddingBottom: mostrarBarraInferior ? `calc(${paddingSuperior}vh + 3.5rem)` : `${paddingSuperior}vh`,
-          fontFamily: fuente,
+          ...canvasStyle,
+          background: useAmbient ? '#030507' : fondo,
+          backgroundSize,
           color: colorTexto,
+          alignItems,
         }}
       >
-        {/* Medidor oculto para auto-fit exacto */}
-        <span
-          ref={wordMeasureRef}
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            visibility: 'hidden',
-            whiteSpace: 'nowrap',
-            fontFamily: fuente,
-            fontWeight: negrita ? 800 : 700,
-            letterSpacing: '-0.02em',
-            textTransform: mayusculas ? 'uppercase' : 'none',
-          }}
+        {/* Capa de ambiente minimalista (ondas aurora GPU) */}
+        {useAmbient && <AmbientBackground preset={ambientePreset} />}
+
+        {/* Atenuador / Dimmer suave */}
+        <div
+          className="absolute inset-0 bg-black pointer-events-none transition-opacity duration-500"
+          style={{ opacity: (100 - (iluminacion ?? 100)) / 100 }}
         />
 
-        <div key={slideKey} className={transitionClass}>
-          {combinedTitle && (
-            <h2
-              className={`text-[2.6vh] font-semibold opacity-70 mb-[2.2vh] tracking-[0.24em] break-words ${
+        {/* Guías visuales de Área Segura (calibración de proyectores físicos) */}
+        {mostrarGuiasSeguras && (
+          <div className="absolute inset-0 z-40 pointer-events-none">
+            <div
+              className="absolute border border-dashed border-amber-400/55"
+              style={{ inset: '5%' }}
+            >
+              <span className="absolute top-1 left-2 text-[10px] font-mono text-amber-300/80 uppercase tracking-widest">
+                Safe Action 5%
+              </span>
+            </div>
+            <div
+              className="absolute border border-dashed border-emerald-400/60"
+              style={{ inset: '10%' }}
+            >
+              <span className="absolute top-1 left-2 text-[10px] font-mono text-emerald-300/80 uppercase tracking-widest">
+                Safe Title 10%
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Contenido principal proyectado */}
+        <div
+          ref={blockRef}
+          className="relative z-10 w-full box-border break-normal transition-opacity duration-500 ease-out"
+          style={{
+            opacity: showText && !isBlackout ? 1 : 0,
+            paddingTop: `${paddingSuperior ?? 7}%`,
+            paddingLeft: `${paddingLateral ?? 8}%`,
+            paddingRight: `${paddingLateral ?? 8}%`,
+            paddingBottom: mostrarBarraInferior
+              ? `calc(${paddingSuperior ?? 7}% + 2.8rem)`
+              : `${paddingSuperior ?? 7}%`,
+            fontFamily: fuente,
+            color: colorTexto,
+            textAlign,
+          }}
+        >
+          {/* Medidor oculto para auto-fit exacto */}
+          <span
+            ref={wordMeasureRef}
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              visibility: 'hidden',
+              whiteSpace: 'nowrap',
+              fontFamily: fuente,
+              fontWeight: negrita ? 800 : 700,
+              letterSpacing: '-0.02em',
+              textTransform: mayusculas ? 'uppercase' : 'none',
+            }}
+          />
+
+          <div ref={animRef}>
+            {combinedTitle && (
+              <h2
+                className={`font-semibold opacity-70 mb-[2%] tracking-[0.22em] break-words ${
+                  mayusculas ? 'uppercase' : ''
+                }`}
+                style={{
+                  fontSize: `${Math.max(13, Math.round(fontSizePx * 0.34))}px`,
+                  textShadow: `0 2px 14px ${shadowPrimary}`,
+                }}
+              >
+                {combinedTitle}
+              </h2>
+            )}
+
+            {/* Texto Principal (Español, acordes limpiados) */}
+            <h1
+              ref={textRef}
+              style={{
+                fontSize: `${fontSizePx}px`,
+                lineHeight: hasBilingual ? Math.max(1.12, lineH) : lineH,
+                fontWeight: negrita ? 800 : 700,
+                textShadow: computedTextShadow,
+                WebkitTextStroke: strokeWidth > 0 ? `${strokeWidth}px ${strokeColor}` : undefined,
+              }}
+              className={`tracking-tight whitespace-pre-line break-words ${
                 mayusculas ? 'uppercase' : ''
               }`}
-              style={{ textShadow: `0 2px 14px ${colorSombra}` }}
             >
-              {combinedTitle}
-            </h2>
-          )}
+              {textoLimpio}
+            </h1>
 
-          {/* Texto Principal (Español) */}
-          <h1
-            ref={textRef}
-            style={{
-              fontSize: `${fontSizePx}px`,
-              lineHeight: hasBilingual ? 1.18 : 1.12,
-              fontWeight: negrita ? 800 : 700,
-              textShadow: `0 6px 26px ${colorSombra}, 0 0 48px rgba(0,0,0,0.65)`,
-              WebkitTextStroke: strokeWidth > 0 ? `${strokeWidth}px ${strokeColor}` : undefined,
-            }}
-            className={`tracking-tight whitespace-pre-line break-words ${
-              mayusculas ? 'uppercase' : ''
-            }`}
-          >
-            {texto}
-          </h1>
-
-          {/* Texto Secundario Bilingüe (Inglés debajo) */}
-          {hasBilingual && (
-            <div className="mt-[2.6vh]">
-              <div className="w-20 h-px bg-gradient-to-r from-transparent via-emerald-300/45 to-transparent mx-auto mb-[2.4vh]" />
-              <p
-                ref={subTextRef}
-                style={{
-                  fontSize: `${secondaryFontPx}px`,
-                  lineHeight: 1.24,
-                  fontWeight: 500,
-                  textShadow: `0 4px 18px ${colorSombra}, 0 0 36px rgba(0,0,0,0.65)`,
-                  WebkitTextStroke:
-                    strokeWidth > 0
-                      ? `${Math.max(0.5, strokeWidth * 0.6)}px ${strokeColor}`
-                      : undefined,
-                }}
-                className="text-white/80 italic tracking-normal whitespace-pre-line break-words"
-              >
-                {textoSecundario}
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Pie de foto opcional */}
-      {!isBlackout && mostrarPieFoto && pieFoto && (
-        <div className="absolute bottom-14 left-0 right-0 z-20 text-center px-6">
-          <span className="inline-block bg-black/55 backdrop-blur-md border border-white/10 text-white/85 text-sm px-4 py-1.5 rounded-full">
-            {pieFoto}
-          </span>
-        </div>
-      )}
-
-      {/* Barra inferior minimalista (estilo escenario/iglesia moderna) */}
-      {!isBlackout && mostrarBarraInferior && (
-        <div className="absolute bottom-0 left-0 right-0 z-20 px-10 py-4 flex items-center justify-between text-[1.45vh] tracking-[0.2em] uppercase text-white/45 pointer-events-none">
-          <span className="truncate max-w-[32%]">
-            {etiquetaSeccion || (hasBilingual ? 'ES · EN' : '')}
-          </span>
-          <span className="text-[1.2vh] tracking-[0.28em] text-white/25 font-medium hidden sm:inline">
-            VISION ICLVD
-          </span>
-          <span className="flex items-center gap-4 truncate max-w-[36%] justify-end">
-            {titulo && <span className="truncate text-white/55">{titulo}</span>}
-            <ProjectorClock />
-          </span>
-        </div>
-      )}
-
-      {/* Capa de Blackout con fundido suave */}
-      <div
-        className="absolute inset-0 z-30 bg-black pointer-events-none transition-opacity duration-500 ease-in-out"
-        style={{ opacity: isBlackout ? 1 : 0 }}
-      />
-
-      {/* Alerta de emergencia (cintillo en vivo) */}
-      {alertaEmergencia?.visible && alertaEmergencia?.texto && (
-        <div className="fixed bottom-4 left-6 right-6 z-50 overflow-hidden bg-amber-600/95 backdrop-blur-md border border-amber-300/30 text-white rounded-xl shadow-2xl py-3">
-          <div className="ticker-marquee" style={{ animationDuration: `${velocidadCintillo ?? 25}s` }}>
-            <span className="text-2xl font-bold tracking-wide px-8">
-              ⚠️ AVISO: {alertaEmergencia.texto}
-            </span>
+            {/* Texto Secundario Bilingüe (Inglés debajo) */}
+            {hasBilingual && (
+              <div className="mt-[2.4%]">
+                <div
+                  className={`w-20 h-px bg-gradient-to-r from-transparent via-emerald-300/45 to-transparent mb-[2%] ${
+                    textAlign === 'left' ? 'mr-auto' : textAlign === 'right' ? 'ml-auto' : 'mx-auto'
+                  }`}
+                />
+                <p
+                  ref={subTextRef}
+                  style={{
+                    fontSize: `${secondaryFontPx}px`,
+                    lineHeight: Math.max(1.18, lineH + 0.06),
+                    fontWeight: 500,
+                    textShadow: computedTextShadow,
+                    WebkitTextStroke:
+                      strokeWidth > 0
+                        ? `${Math.max(0.5, strokeWidth * 0.6)}px ${strokeColor}`
+                        : undefined,
+                  }}
+                  className="text-white/80 italic tracking-normal whitespace-pre-line break-words"
+                >
+                  {textoSecundarioLimpio}
+                </p>
+              </div>
+            )}
           </div>
         </div>
-      )}
+
+        {/* Pie de foto opcional */}
+        {!isBlackout && mostrarPieFoto && pieFoto && (
+          <div className="absolute bottom-14 left-0 right-0 z-20 text-center px-6">
+            <span className="inline-block bg-black/55 backdrop-blur-md border border-white/10 text-white/85 text-sm px-4 py-1.5 rounded-full">
+              {pieFoto}
+            </span>
+          </div>
+        )}
+
+        {/* Barra inferior minimalista */}
+        {!isBlackout && mostrarBarraInferior && (
+          <div className="absolute bottom-0 left-0 right-0 z-20 px-8 py-3 flex items-center justify-between text-[clamp(10px,1.45vh,15px)] tracking-[0.2em] uppercase text-white/45 pointer-events-none">
+            <span className="truncate max-w-[32%]">
+              {etiquetaSeccion || (hasBilingual ? 'ES · EN' : '')}
+            </span>
+            <span className="text-[clamp(9px,1.2vh,13px)] tracking-[0.28em] text-white/25 font-medium hidden sm:inline">
+              VISION ICLVD
+            </span>
+            <span className="flex items-center gap-4 truncate max-w-[36%] justify-end">
+              {titulo && <span className="truncate text-white/55">{titulo}</span>}
+              <ProjectorClock />
+            </span>
+          </div>
+        )}
+
+        {/* Capa de Blackout con fundido suave */}
+        <div
+          className="absolute inset-0 z-30 bg-black pointer-events-none transition-opacity duration-500 ease-in-out"
+          style={{ opacity: isBlackout ? 1 : 0 }}
+        />
+
+        {/* Alerta de emergencia (cintillo en vivo) */}
+        {alertaEmergencia?.visible && alertaEmergencia?.texto && (
+          <div className="absolute bottom-4 left-6 right-6 z-50 overflow-hidden bg-amber-600/95 backdrop-blur-md border border-amber-300/30 text-white rounded-xl shadow-2xl py-3">
+            <div className="ticker-marquee" style={{ animationDuration: `${velocidadCintillo ?? 25}s` }}>
+              <span className="text-2xl font-bold tracking-wide px-8">
+                ⚠️ AVISO: {alertaEmergencia.texto}
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

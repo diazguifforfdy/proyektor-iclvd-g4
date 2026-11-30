@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const { autoUpdater } = require('electron-updater');
 const AdmZip = require('adm-zip');
+const { RemoteServer } = require('./remote-server');
 
 // Extensiones de imagen permitidas (validación de seguridad en respaldos y cargas)
 const ALLOWED_IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp']);
@@ -232,12 +233,33 @@ const songsFile = path.join(songsDir, 'songs.json');
 const foldersFile = path.join(assetsRoot, 'folders.json');
 const bibleDir = path.join(assetsRoot, 'bible');
 const englishBibleFile = path.join(bibleDir, 'english-bible.json');
+const userMensajesDbPath = path.join(userDataRoot, 'data', 'mensajes.db');
 
-// Base de datos de mensajes (solo lectura): en producción se lee directamente
-// desde resources/data (no se copia a userData); en desarrollo desde ./data.
-const dbPath = app.isPackaged
-  ? path.join(process.resourcesPath, 'data', 'mensajes.db')
-  : path.join(__dirname, 'data', 'mensajes.db');
+// Resuelve la ubicación de mensajes.db en orden de prioridad:
+//   1) Copia válida en userData/data/mensajes.db (importada por el usuario)
+//   2) Copia empaquetada en resources/data/mensajes.db (instalador Windows)
+//   3) Copia local de desarrollo ./data/mensajes.db
+function resolveMensajesDbPath() {
+  const candidates = app.isPackaged
+    ? [
+        userMensajesDbPath,
+        path.join(process.resourcesPath, 'data', 'mensajes.db'),
+        path.join(__dirname, 'data', 'mensajes.db'),
+      ]
+    : [
+        path.join(__dirname, 'data', 'mensajes.db'),
+        userMensajesDbPath,
+      ];
+
+  for (const p of candidates) {
+    try {
+      if (fs.existsSync(p) && fs.statSync(p).size > 100 * 1024) {
+        return p;
+      }
+    } catch { /* probar siguiente */ }
+  }
+  return candidates[app.isPackaged ? 1 : 0];
+}
 
 function ensureAppDirs() {
   try {
@@ -270,15 +292,16 @@ function ensureAppDirs() {
         }
       }
 
-      // Limpieza: eliminar cualquier copia obsoleta/parcial de mensajes.db que
-      // haya quedado en userData (la base ya no se copia a userData, se lee directo).
-      const staleDb = path.join(userDataRoot, 'data', 'mensajes.db');
-      if (fs.existsSync(staleDb)) {
+      // Solo limpia copias corruptas/vacías (< 100 KB) en userData; conserva bases válidas importadas.
+      if (fs.existsSync(userMensajesDbPath)) {
         try {
-          fs.rmSync(staleDb, { force: true });
-          console.log('[limpieza] copia obsoleta de mensajes.db eliminada:', staleDb);
+          const sz = fs.statSync(userMensajesDbPath).size;
+          if (sz < 100 * 1024) {
+            fs.rmSync(userMensajesDbPath, { force: true });
+            console.log('[limpieza] copia parcial/corrupta de mensajes.db eliminada:', userMensajesDbPath);
+          }
         } catch (e) {
-          console.warn('No se pudo eliminar la copia obsoleta de mensajes.db:', e);
+          console.warn('No se pudo verificar mensajes.db en userData:', e);
         }
       }
     }
@@ -475,10 +498,10 @@ ipcMain.handle('songs/save', async (event, payload) => {
 });
 
 // --- Mensajes: consultas SQLite en un proceso worker aislado (utilityProcess) ---
-// Si better-sqlite3/SQLite falla de forma nativa, el worker muere pero la ventana
-// principal sigue abierta y el renderer recibe un error controlado.
+// Si SQLite/WASM falla, el worker muere de forma aislada pero la ventana principal sigue viva.
 let mensajesWorker = null;
 let mensajesWorkerReady = false;
+let mensajesWorkerStartPromise = null;
 let mensajesRequestId = 0;
 const mensajesPending = new Map();
 
@@ -487,23 +510,55 @@ function unwrapMessage(m) {
   return m;
 }
 
+function stopMensajesWorker() {
+  mensajesWorkerReady = false;
+  mensajesWorkerStartPromise = null;
+  if (mensajesWorker) {
+    try { mensajesWorker.kill(); } catch {}
+    mensajesWorker = null;
+  }
+}
+
 function startMensajesWorker() {
   if (mensajesWorker && mensajesWorkerReady) return Promise.resolve();
-  return new Promise((resolve, reject) => {
+  if (mensajesWorkerStartPromise) return mensajesWorkerStartPromise;
+
+  const activeDbPath = resolveMensajesDbPath();
+  if (!fs.existsSync(activeDbPath)) {
+    return Promise.reject(new Error('No se encontró la base de datos de mensajes (mensajes.db). Puedes importarla desde el botón en pantalla.'));
+  }
+
+  mensajesWorkerStartPromise = new Promise((resolve, reject) => {
+    let settled = false;
+    const finishResolve = () => {
+      if (settled) return;
+      settled = true;
+      mensajesWorkerReady = true;
+      resolve();
+    };
+    const finishReject = (err) => {
+      if (settled) return;
+      settled = true;
+      mensajesWorkerReady = false;
+      mensajesWorkerStartPromise = null;
+      reject(err);
+    };
+
     let worker;
     try {
       worker = utilityProcess.fork(path.join(__dirname, 'mensajes-worker.js'), [], {
         serviceName: 'mensajes-worker',
         stdio: 'inherit',
-        env: { ...process.env, ICLVD_DB_PATH: dbPath }
+        env: { ...process.env, ICLVD_DB_PATH: activeDbPath }
       });
     } catch (err) {
-      return reject(err);
+      return finishReject(err);
     }
     mensajesWorker = worker;
 
     const rejectAll = (err) => {
       mensajesWorkerReady = false;
+      mensajesWorkerStartPromise = null;
       mensajesPending.forEach((p) => p.reject(err));
       mensajesPending.clear();
     };
@@ -511,7 +566,9 @@ function startMensajesWorker() {
     worker.on('exit', (code) => {
       console.error('[mensajes-worker] terminó con código', code);
       if (mensajesWorker === worker) mensajesWorker = null;
-      rejectAll(new Error('El proceso de mensajes terminó inesperadamente (código ' + code + '). Reintenta.'));
+      const err = new Error('El proceso de mensajes terminó inesperadamente (código ' + code + '). Reintenta.');
+      rejectAll(err);
+      finishReject(err);
     });
 
     worker.on('message', (raw) => {
@@ -519,10 +576,9 @@ function startMensajesWorker() {
       if (!msg || typeof msg !== 'object') return;
       if (msg.type === 'ready') {
         if (msg.error) {
-          reject(new Error(msg.error));
+          finishReject(new Error(msg.error));
         } else {
-          mensajesWorkerReady = true;
-          resolve();
+          finishResolve();
         }
       } else if (msg.type === 'result') {
         const pending = mensajesPending.get(msg.id);
@@ -534,14 +590,21 @@ function startMensajesWorker() {
       }
     });
 
+    // Timeout amplio (25s) porque cargar ~216 MB en SQLite WASM puede tomar varios segundos en equipos de cabina
     setTimeout(() => {
-      if (!mensajesWorkerReady) {
-        if (mensajesWorker === worker) mensajesWorker = null;
-        rejectAll(new Error('El proceso de mensajes no inició a tiempo.'));
-        reject(new Error('El proceso de mensajes no inició a tiempo.'));
+      if (!mensajesWorkerReady && !settled) {
+        if (mensajesWorker === worker) {
+          try { worker.kill(); } catch {}
+          mensajesWorker = null;
+        }
+        const err = new Error('El proceso de mensajes tardó demasiado en iniciar. Haz clic en Reintentar.');
+        rejectAll(err);
+        finishReject(err);
       }
-    }, 5000);
+    }, 25000);
   });
+
+  return mensajesWorkerStartPromise;
 }
 
 async function consultarMensajes(op, payload) {
@@ -558,9 +621,65 @@ async function consultarMensajes(op, payload) {
         mensajesPending.delete(id);
         reject(new Error('Tiempo de espera agotado en la consulta de mensajes.'));
       }
-    }, 15000);
+    }, 20000);
   });
 }
+
+ipcMain.handle('mensajes:status', async () => {
+  const p = resolveMensajesDbPath();
+  let exists = false;
+  let sizeMB = 0;
+  try {
+    if (fs.existsSync(p)) {
+      const sz = fs.statSync(p).size;
+      exists = sz > 100 * 1024;
+      sizeMB = Number((sz / (1024 * 1024)).toFixed(1));
+    }
+  } catch {}
+  return { exists, ready: mensajesWorkerReady, path: p, sizeMB };
+});
+
+ipcMain.handle('mensajes:reload', async () => {
+  try {
+    stopMensajesWorker();
+    await startMensajesWorker();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err.message || String(err) };
+  }
+});
+
+ipcMain.handle('mensajes:import-db', async () => {
+  try {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Seleccionar base de datos de mensajes (mensajes.db)',
+      properties: ['openFile'],
+      filters: [{ name: 'Base SQLite de Mensajes (*.db)', extensions: ['db', 'sqlite', 'sqlite3'] }],
+    });
+    if (res.canceled || !res.filePaths.length) return { canceled: true };
+
+    const src = res.filePaths[0];
+    // Valida cabecera SQLite3 antes de copiar
+    const fd = await fs.promises.open(src, 'r');
+    const header = Buffer.alloc(16);
+    try {
+      await fd.read(header, 0, 16, 0);
+    } finally {
+      await fd.close();
+    }
+    if (!header.toString('utf8').startsWith('SQLite format 3')) {
+      return { error: 'El archivo seleccionado no es una base de datos SQLite válida.' };
+    }
+
+    stopMensajesWorker();
+    await fs.promises.mkdir(path.dirname(userMensajesDbPath), { recursive: true });
+    await fs.promises.copyFile(src, userMensajesDbPath);
+    await startMensajesWorker();
+    return { ok: true, path: userMensajesDbPath };
+  } catch (err) {
+    return { error: err.message || String(err) };
+  }
+});
 
 ipcMain.handle('mensajes:buscar', async (event, termino) => {
   try {
@@ -603,6 +722,59 @@ ipcMain.handle('open-external', async (event, url) => {
   }
 });
 
+// --- Servidor WiFi Local (Control Remoto Móvil/Tablet + Stage Display con Acordes) ---
+const remoteServer = new RemoteServer({
+  onCommand: (cmd) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('remote:command', cmd);
+    }
+  },
+  onClientsChange: (clients) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('remote:clients', clients);
+    }
+  },
+});
+
+ipcMain.handle('remote:start', async (_event, opts) => {
+  try {
+    return await remoteServer.start(opts || {});
+  } catch (err) {
+    return { error: err.message || String(err) };
+  }
+});
+
+ipcMain.handle('remote:stop', async () => {
+  try {
+    return await remoteServer.stop();
+  } catch (err) {
+    return { error: err.message || String(err) };
+  }
+});
+
+ipcMain.handle('remote:status', async () => {
+  try {
+    return await remoteServer.getStatus();
+  } catch (err) {
+    return { error: err.message || String(err) };
+  }
+});
+
+ipcMain.handle('remote:set-pin', async (_event, pin) => {
+  try {
+    remoteServer.setPin(pin);
+    return await remoteServer.getStatus();
+  } catch (err) {
+    return { error: err.message || String(err) };
+  }
+});
+
+ipcMain.on('remote:sync-state', (_event, payload) => {
+  if (remoteServer.running && payload && typeof payload === 'object') {
+    remoteServer.updateState(payload);
+  }
+});
+
 // Notifica al renderer el estado real (abierta/cerrada) de la ventana del proyector.
 function sendProjectorState() {
   const open = !!(projectorWindow && !projectorWindow.isDestroyed());
@@ -625,8 +797,8 @@ ipcMain.handle('displays:list', async () => {
   }));
 });
 
-// Abre o reubica la ventana del proyector en el monitor elegido (o externo HDMI, con opción de ventana previa)
-async function abrirProyector(displayId = null, allowWindowed = false) {
+// Abre o reubica la ventana del proyector en el monitor elegido (o externo HDMI, con modo PiP compacto en 1 pantalla)
+async function abrirProyector(displayId = null, allowWindowed = false, windowMode = 'pip') {
   const displays = screen.getAllDisplays();
   const primary = screen.getPrimaryDisplay();
   let target = null;
@@ -651,13 +823,19 @@ async function abrirProyector(displayId = null, allowWindowed = false) {
     windowedMode = true;
   }
 
+  const usePip = windowedMode && windowMode === 'pip';
+  const work = target.workArea || target.bounds;
+  const winW = usePip ? Math.min(560, Math.round(work.width * 0.36)) : (windowedMode ? Math.min(1120, Math.round(work.width * 0.68)) : target.bounds.width);
+  const winH = usePip ? Math.round((winW * 9) / 16) : (windowedMode ? Math.round((winW * 9) / 16) : target.bounds.height);
+
   if (!projectorWindow || projectorWindow.isDestroyed()) {
     projectorWindow = new BrowserWindow({
-      width: windowedMode ? Math.min(1280, Math.round(target.bounds.width * 0.7)) : target.bounds.width,
-      height: windowedMode ? Math.min(720, Math.round(target.bounds.height * 0.7)) : target.bounds.height,
+      width: winW,
+      height: winH,
       title: 'Vision ICLVD - Proyector',
       autoHideMenuBar: true,
       backgroundColor: '#000000',
+      alwaysOnTop: usePip,
       icon: path.join(__dirname, "build", "icon.png"),
       webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.js') },
     });
@@ -675,6 +853,10 @@ async function abrirProyector(displayId = null, allowWindowed = false) {
         if (projectorWindow && !projectorWindow.isDestroyed()) {
           projectorWindow.setFullScreen(!projectorWindow.isFullScreen());
         }
+      } else if (input.type === 'keyDown' && input.key === 'Escape') {
+        if (projectorWindow && !projectorWindow.isDestroyed() && projectorWindow.isFullScreen()) {
+          projectorWindow.setFullScreen(false);
+        }
       }
     });
 
@@ -685,12 +867,11 @@ async function abrirProyector(displayId = null, allowWindowed = false) {
           if (projectorWindow && !projectorWindow.isDestroyed()) {
             projectorWindow.webContents.send('sync-projector', lastProjectorState);
           }
-        }, 250);
+        }, 200);
       }
     });
 
     if (app.isPackaged) {
-      // En producción carga directamente el build empaquetado (sin probar localhost)
       const projDist = path.join(__dirname, 'dist', 'index.html');
       if (fs.existsSync(projDist)) projectorWindow.loadFile(projDist, { hash: '/projector' });
     } else {
@@ -716,21 +897,32 @@ async function abrirProyector(displayId = null, allowWindowed = false) {
 
   if (windowedMode) {
     projectorWindow.setFullScreen(false);
-    projectorWindow.center();
+    projectorWindow.setAlwaysOnTop(usePip);
+    if (usePip) {
+      // Esquina inferior derecha para no tapar la consola del operador
+      const x = Math.max(work.x, work.x + work.width - winW - 20);
+      const y = Math.max(work.y, work.y + work.height - winH - 20);
+      projectorWindow.setBounds({ x, y, width: winW, height: winH });
+    } else {
+      projectorWindow.setSize(winW, winH);
+      projectorWindow.center();
+    }
   } else {
+    projectorWindow.setAlwaysOnTop(false);
     projectorWindow.setBounds({ x: target.bounds.x, y: target.bounds.y, width: target.bounds.width, height: target.bounds.height });
     projectorWindow.setFullScreen(true);
   }
   projectorWindow.focus();
   sendProjectorState();
-  return { ok: true, windowed: windowedMode, displayId: target.id };
+  return { ok: true, windowed: windowedMode, pip: usePip, displayId: target.id };
 }
 
 ipcMain.handle('projector-open', async (_event, opts) => {
   try {
     const displayId = opts && typeof opts === 'object' ? opts.displayId : null;
     const allowWindowed = Boolean(opts && typeof opts === 'object' && opts.allowWindowed);
-    return await abrirProyector(displayId, allowWindowed);
+    const windowMode = (opts && typeof opts === 'object' && opts.windowMode) || 'pip';
+    return await abrirProyector(displayId, allowWindowed, windowMode);
   } catch (err) {
     return { error: err.message || String(err) };
   }
@@ -758,6 +950,18 @@ ipcMain.handle('projector:toggle-fullscreen', async () => {
     if (projectorWindow && !projectorWindow.isDestroyed()) {
       projectorWindow.setFullScreen(!projectorWindow.isFullScreen());
       return { fullscreen: projectorWindow.isFullScreen() };
+    }
+    return { error: 'El proyector no está abierto.' };
+  } catch (err) {
+    return { error: err.message || String(err) };
+  }
+});
+
+ipcMain.handle('projector:set-always-on-top', async (_event, flag) => {
+  try {
+    if (projectorWindow && !projectorWindow.isDestroyed()) {
+      projectorWindow.setAlwaysOnTop(Boolean(flag));
+      return { ok: true, alwaysOnTop: projectorWindow.isAlwaysOnTop() };
     }
     return { error: 'El proyector no está abierto.' };
   } catch (err) {
@@ -1086,6 +1290,11 @@ app.whenReady().then(() => {
       } catch (err) { /* silencioso */ }
     }, 8000);
   }
+});
+
+app.on('before-quit', () => {
+  stopMensajesWorker();
+  remoteServer.stop().catch(() => {});
 });
 
 app.on('window-all-closed', () => {

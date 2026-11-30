@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#070a0f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>Vision ICLVD · Control Remoto &amp; Atril</title>
+  <style>
+    :root {
+      --bg: #070a0f;
+      --surface: #0e141f;
+      --surface-2: #151d2c;
+      --border: rgba(255,255,255,0.08);
+      --text: #f4f7fa;
+      --muted: #8b9bb4;
+      --emerald: #10b981;
+      --emerald-dim: rgba(16,185,129,0.18);
+      --orange: #f97316;
+      --orange-dim: rgba(249,115,22,0.18);
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+    .app {
+      display: flex; flex-direction: column; min-height: 100dvh;
+      max-width: 780px; margin: 0 auto; padding-bottom: 78px;
+    }
+    header {
+      position: sticky; top: 0; z-index: 30;
+      background: rgba(7,10,15,0.92); backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-dot {
+      width: 10px; height: 10px; border-radius: 99px; background: var(--emerald);
+      box-shadow: 0 0 12px var(--emerald);
+    }
+    .brand-dot.offline { background: var(--danger); box-shadow: 0 0 12px var(--danger); }
+    .brand-title { font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; }
+    .brand-sub { font-size: 11px; color: var(--muted); }
+    .pill {
+      font-size: 11px; font-weight: 700; padding: 5px 10px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); display: inline-flex; align-items: center; gap: 6px;
+    }
+    .pill.live { border-color: rgba(16,185,129,0.45); background: var(--emerald-dim); color: #6ee7b7; }
+    .pill.blackout { border-color: rgba(239,68,68,0.5); background: rgba(239,68,68,0.18); color: #fca5a5; }
+    .pill.timer { border-color: rgba(249,115,22,0.45); background: var(--orange-dim); color: #fdba74; font-variant-numeric: tabular-nums; }
+
+    main { flex: 1; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; padding: 16px;
+    }
+    .card-label {
+      font-size: 10px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase;
+      color: var(--muted); margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;
+    }
+
+    /* Live Preview Box */
+    .preview-box {
+      background: radial-gradient(circle at 30% 20%, rgba(16,185,129,0.22), #03060a 75%);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 16px; padding: 20px 16px; min-height: 150px;
+      display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
+      position: relative; overflow: hidden;
+    }
+    .preview-box.is-blackout { background: #000; border-color: rgba(239,68,68,0.4); }
+    .preview-title { font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: #6ee7b7; margin-bottom: 8px; font-weight: 700; }
+    .preview-text { font-size: 18px; line-height: 1.32; font-weight: 800; white-space: pre-line; word-break: break-word; }
+    .preview-sub { font-size: 13px; color: rgba(255,255,255,0.7); font-style: italic; margin-top: 8px; white-space: pre-line; }
+
+    /* Big Transport Controls */
+    .nav-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .btn {
+      appearance: none; border: 1px solid var(--border); background: var(--surface-2);
+      color: var(--text); border-radius: 16px; font-weight: 700; font-size: 14px;
+      padding: 14px 16px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary {
+      background: linear-gradient(135deg, #059669, #0d9488); border-color: rgba(110,231,183,0.35);
+      color: #fff; font-size: 16px; padding: 20px 16px; box-shadow: 0 8px 24px rgba(16,185,129,0.22);
+    }
+    .btn-big { padding: 20px 16px; font-size: 16px; }
+    .btn-danger { background: rgba(239,68,68,0.16); border-color: rgba(239,68,68,0.45); color: #fca5a5; }
+    .btn-danger.active { background: #dc2626; color: #fff; border-color: #f87171; }
+    .btn-amber { background: var(--orange-dim); border-color: rgba(249,115,22,0.45); color: #fdba74; }
+    .btn-sm { padding: 8px 12px; font-size: 12px; border-radius: 11px; }
+
+    .actions-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+
+    /* Section Pills (V1, C, V2, B) */
+    .chips-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+    .chips-row::-webkit-scrollbar { display: none; }
+    .chip {
+      flex: 0 0 auto; min-width: 44px; height: 38px; padding: 0 12px;
+      border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2);
+      color: var(--muted); font-weight: 800; font-size: 12px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .chip.active { background: var(--orange); color: #fff; border-color: #fb923c; box-shadow: 0 0 16px rgba(249,115,22,0.35); }
+
+    /* Slides List */
+    .slide-list { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; }
+    .slide-item {
+      text-align: left; width: 100%; background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px;
+      color: var(--text); cursor: pointer;
+    }
+    .slide-item.active { border-color: var(--emerald); background: var(--emerald-dim); }
+    .slide-tag { font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--orange); margin-bottom: 4px; }
+    .slide-body { font-size: 13px; line-height: 1.4; white-space: pre-line; color: #e2e8f0; }
+
+    /* Stage Display / Chords View */
+    .stage-toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px;
+    }
+    .chord-sheet { display: flex; flex-direction: column; gap: 10px; }
+    .chord-line { display: flex; flex-wrap: wrap; align-items: flex-end; line-height: 1.25; }
+    .chord-seg { display: inline-flex; flex-direction: column; margin-right: 0; }
+    .chord-name {
+      color: var(--orange); font-weight: 800; font-size: 0.8em; min-height: 1.15em;
+      letter-spacing: 0.02em; padding-right: 6px;
+    }
+    .chord-lyric { color: #f8fafc; white-space: pre-wrap; font-weight: 600; }
+    .next-card {
+      background: rgba(255,255,255,0.03); border: 1px dashed rgba(255,255,255,0.16);
+      border-radius: 16px; padding: 14px;
+    }
+
+    /* Plan de Servicio / Cronograma */
+    .plan-item {
+      display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 15px;
+      padding: 12px 14px; color: var(--text); cursor: pointer;
+    }
+    .plan-time {
+      min-width: 56px; text-align: center; padding: 6px 8px; border-radius: 11px;
+      background: rgba(249,115,22,0.14); border: 1px solid rgba(249,115,22,0.3);
+      color: #fdba74; font-weight: 800; font-size: 12px; font-variant-numeric: tabular-nums;
+    }
+    .plan-badge {
+      font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em;
+      padding: 2px 7px; border-radius: 99px; background: rgba(255,255,255,0.08); color: #cbd5e1;
+    }
+
+    /* Bottom Navigation */
+    nav.bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
+      background: rgba(11,15,23,0.96); backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border);
+      display: flex; justify-content: center;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .bottom-nav-inner { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; max-width: 780px; }
+    .nav-tab {
+      background: transparent; border: none; color: var(--muted);
+      padding: 12px 6px 10px; font-size: 11px; font-weight: 700;
+      display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer;
+    }
+    .nav-tab.active { color: var(--emerald); }
+    .nav-tab.active.stage-accent { color: var(--orange); }
+
+    /* Modal PIN / Aviso */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,0.72);
+      display: none; align-items: center; justify-content: center; padding: 18px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 360px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 12px;
+    }
+    input[type="text"], input[type="password"] {
+      width: 100%; background: #070a0f; border: 1px solid var(--border); color: #fff;
+      border-radius: 12px; padding: 12px 14px; font-size: 15px; outline: none;
+    }
+    input:focus { border-color: var(--emerald); }
+    .toast {
+      position: fixed; top: 68px; left: 50%; transform: translateX(-50%); z-index: 70;
+      background: #111827; border: 1px solid rgba(16,185,129,0.45); color: #a7f3d0;
+      padding: 9px 16px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      display: none; box-shadow: 0 12px 30px rgba(0,0,0,0.5);
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <span id="connDot" class="brand-dot"></span>
+        <div>
+          <div class="brand-title">Vision ICLVD</div>
+          <div id="connSub" class="brand-sub">Conectando a cabina...</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span id="timerPill" class="pill timer hidden">00:00</span>
+        <span id="livePill" class="pill live">EN VIVO</span>
+      </div>
+    </header>
+
+    <main>
+      <!-- ==================== TAB 1: CONTROL REMOTO ==================== -->
+      <section id="tab-remote" style="display:flex;flex-direction:column;gap:14px;">
+        <div id="previewBox" class="preview-box">
+          <div id="previewTitle" class="preview-title"></div>
+          <div id="previewText" class="preview-text">Esperando conexión con Vision ICLVD...</div>
+          <div id="previewSub" class="preview-sub hidden"></div>
+        </div>
+
+        <div class="nav-grid">
+          <button class="btn btn-big" onclick="sendCmd('prev')">◀ Anterior</button>
+          <button class="btn btn-primary" onclick="sendCmd('next')">Siguiente ▶</button>
+        </div>
+
+        <div class="actions-grid">
+          <button id="btnBlackout" class="btn btn-danger btn-sm" onclick="sendCmd('toggle-blackout')">Blackout</button>
+          <button id="btnText" class="btn btn-sm" onclick="sendCmd('toggle-text')">Ocultar Texto</button>
+          <button class="btn btn-amber btn-sm" onclick="openAlertModal()">Aviso</button>
+        </div>
+
+        <div class="card">
+          <div class="card-label">
+            <span>Diapositivas / Estrofas</span>
+            <span id="slidesCount">0</span>
+          </div>
+          <div id="remoteChips" class="chips-row" style="margin-bottom:10px;"></div>
+          <div id="slidesList" class="slide-list">
+            <div style="color:var(--muted);font-size:13px;text-align:center;padding:18px;">
+              Selecciona una canción o capítulo desde cabina o desde el Plan de Servicio.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: ATRIL / MÚSICOS (STAGE DISPLAY) ==================== -->
+      <section id="tab-stage" class="hidden" style="display:flex;flex-direction:column;gap:14px;">
+        <div class="stage-toolbar">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;">Tono</span>
+            <button class="btn btn-sm" onclick="changeTranspose(-1)">−1</button>
+            <span id="stageKeyBadge" class="pill" style="border-color:rgba(249,115,22,0.5);color:#fdba74;min-width:46px;justify-content:center;">Orig</span>
+            <button class="btn btn-sm" onclick="changeTranspose(1)">+1</button>
+            <button class="btn btn-sm" onclick="resetTranspose()">0</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button id="btnNotation" class="btn btn-sm" onclick="toggleNotation()">C D E</button>
+            <button class="btn btn-sm" onclick="changeStageFont(-2)">A−</button>
+            <button class="btn btn-sm" onclick="changeStageFont(2)">A+</button>
+          </div>
+        </div>
+
+        <div class="card" style="border-color:rgba(249,115,22,0.28);">
+          <div class="card-label">
+            <span id="stageSongTitle" style="color:#fdba74;font-size:12px;">Atril de Músicos</span>
+            <span id="stageSectionBadge" style="color:var(--emerald);"></span>
+          </div>
+          <div id="stageChips" class="chips-row" style="margin-bottom:14px;"></div>
+          <div id="stageChordSheet" class="chord-sheet" style="font-size:22px;">
+            <div style="color:var(--muted);font-size:15px;">Esperando alabanza o versículo en pantalla...</div>
+          </div>
+        </div>
+
+        <div id="stageNextCard" class="next-card hidden">
+          <div class="card-label" style="margin-bottom:6px;">
+            <span>Siguiente diapositiva</span>
+            <span id="stageNextLabel" style="color:#fdba74;"></span>
+          </div>
+          <div id="stageNextText" style="font-size:15px;line-height:1.4;color:#cbd5e1;white-space:pre-line;"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: PLAN DE SERVICIO / CRONOGRAMA ==================== -->
+      <section id="tab-plan" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="card">
+          <div class="card-label">
+            <span id="planServiceName">Plan de Servicio</span>
+            <span id="planTotalDuration" style="color:var(--emerald);"></span>
+          </div>
+          <div id="planNotes" style="font-size:12px;color:var(--muted);margin-bottom:10px;"></div>
+          <div id="planList" style="display:flex;flex-direction:column;gap:8px;">
+            <div style="color:var(--muted);font-size:13px;text-align:center;padding:18px;">
+              Aún no hay elementos en la Lista de Culto.
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav">
+      <div class="bottom-nav-inner">
+        <button id="nav-remote" class="nav-tab active" onclick="switchTab('remote')">
+          <span style="font-size:18px;">🎛️</span>
+          <span>Control</span>
+        </button>
+        <button id="nav-stage" class="nav-tab stage-accent" onclick="switchTab('stage')">
+          <span style="font-size:18px;">🎸</span>
+          <span>Atril / Acordes</span>
+        </button>
+        <button id="nav-plan" class="nav-tab" onclick="switchTab('plan')">
+          <span style="font-size:18px;">🗓️</span>
+          <span>Plan Culto</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Modal PIN -->
+  <div id="pinModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div style="font-weight:800;font-size:16px;">PIN de Seguridad</div>
+      <div style="font-size:13px;color:var(--muted);">Ingresa el PIN configurado en Vision ICLVD para enviar comandos.</div>
+      <input id="pinInput" type="password" inputmode="numeric" maxlength="6" placeholder="Ej. 1234" />
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="btn btn-sm" onclick="closePinModal()">Cancelar</button>
+        <button class="btn btn-primary btn-sm" onclick="savePin()">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Aviso -->
+  <div id="alertModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div style="font-weight:800;font-size:16px;">Cintillo de Aviso en Vivo</div>
+      <input id="alertInput" type="text" placeholder="Ej. Vehículo placas ABC-123 mal estacionado" />
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="btn btn-danger btn-sm" onclick="hideAlert()">Ocultar</button>
+        <button class="btn btn-sm" onclick="closeAlertModal()">Cerrar</button>
+        <button class="btn btn-primary btn-sm" onclick="sendAlert()">Proyectar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const SHARP = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+    const FLAT  = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+    const LAT_S = ['Do','Do#','Re','Re#','Mi','Fa','Fa#','Sol','Sol#','La','La#','Si'];
+    const LAT_F = ['Do','Reb','Re','Mib','Mi','Fa','Solb','Sol','Lab','La','Sib','Si'];
+    const NOTE_MAP = {
+      c:0,'c#':1,db:1,d:2,'d#':3,eb:3,e:4,fb:4,'e#':5,f:5,'f#':6,gb:6,g:7,'g#':8,ab:8,a:9,'a#':10,bb:10,b:11,cb:11,'b#':0,
+      do:0,'do#':1,reb:1,re:2,'re#':3,mib:3,mi:4,fa:5,'fa#':6,solb:6,sol:7,'sol#':8,lab:8,la:9,'la#':10,sib:10,si:11
+    };
+    const CHORD_RE = /\[([A-Ga-g]|Do|Re|Mi|Fa|Sol|La|Si)(#|b)?([^\]]*)\]/g;
+
+    let currentState = {};
+    let activeTab = new URLSearchParams(location.search).get('mode') === 'stage' ? 'stage' : 'remote';
+    let transposeSteps = 0;
+    let notation = localStorage.getItem('iclvd_notation') || 'en';
+    let stageFontSize = Number(localStorage.getItem('iclvd_stage_font') || 22);
+    let savedPin = localStorage.getItem('iclvd_remote_pin') || '';
+    let pendingCmd = null;
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => { el.style.display = 'none'; }, 2400);
+    }
+
+    function stripChords(txt) {
+      return String(txt || '').replace(CHORD_RE, '').replace(/[ \t]{2,}/g, ' ');
+    }
+
+    function transposeChord(chord, steps, mode) {
+      const parts = String(chord || '').trim().split('/');
+      const conv = (part) => {
+        const m = part.match(/^(Do|Re|Mi|Fa|Sol|La|Si|[A-G])(#|b)?(.*)$/i);
+        if (!m) return part;
+        const idx = NOTE_MAP[(m[1] + (m[2] || '')).toLowerCase()];
+        if (idx === undefined) return part;
+        const safe = ((idx + steps) % 12 + 12) % 12;
+        const flat = m[2] === 'b';
+        const root = mode === 'es' ? (flat ? LAT_F[safe] : LAT_S[safe]) : (flat ? FLAT[safe] : SHARP[safe]);
+        return root + (m[3] || '');
+      };
+      return parts.length > 1 ? conv(parts[0]) + '/' + conv(parts[1]) : conv(parts[0]);
+    }
+
+    function parseChordLine(line) {
+      const s = String(line || '');
+      const segs = [];
+      let last = 0, pending = '', m;
+      CHORD_RE.lastIndex = 0;
+      while ((m = CHORD_RE.exec(s)) !== null) {
+        const txt = s.slice(last, m.index);
+        if (txt || pending) segs.push({ chord: pending, lyric: txt });
+        pending = transposeChord(m[1] + (m[2] || '') + (m[3] || ''), transposeSteps, notation);
+        last = CHORD_RE.lastIndex;
+      }
+      const tail = s.slice(last);
+      if (tail || pending || segs.length === 0) segs.push({ chord: pending, lyric: tail });
+      return segs;
+    }
+
+    function shortCode(tipo, idx) {
+      const t = String(tipo || '').toUpperCase();
+      if (t.includes('PRE-CORO') || t.includes('PRECORO')) return 'PC';
+      if (t.includes('CORO') || t.includes('CHORUS')) return 'C';
+      if (t.includes('PUENTE') || t.includes('BRIDGE')) return 'B';
+      if (t.includes('INTRO')) return 'I';
+      if (t.includes('FINAL')) return 'F';
+      const n = t.match(/(\d+)/);
+      return 'V' + (n ? n[1] : (idx + 1));
+    }
+
+    function addMinutes(hhmm, deltaMin) {
+      const [hStr, mStr] = String(hhmm || '19:00').split(':');
+      const total = ((parseInt(hStr, 10) || 19) * 60 + (parseInt(mStr, 10) || 0) + deltaMin) % 1440;
+      const h = Math.floor(total / 60);
+      const m = total % 60;
+      return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+    }
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+
+    function switchTab(tab) {
+      activeTab = tab;
+      ['remote', 'stage', 'plan'].forEach((t) => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+        document.getElementById('nav-' + t).classList.toggle('active', t === tab);
+      });
+    }
+
+    function changeTranspose(d) { transposeSteps = Math.max(-11, Math.min(11, transposeSteps + d)); renderStage(); }
+    function resetTranspose() { transposeSteps = 0; renderStage(); }
+    function toggleNotation() {
+      notation = notation === 'en' ? 'es' : 'en';
+      localStorage.setItem('iclvd_notation', notation);
+      document.getElementById('btnNotation').textContent = notation === 'en' ? 'C D E' : 'Do Re';
+      renderStage();
+    }
+    function changeStageFont(d) {
+      stageFontSize = Math.max(14, Math.min(40, stageFontSize + d));
+      localStorage.setItem('iclvd_stage_font', String(stageFontSize));
+      document.getElementById('stageChordSheet').style.fontSize = stageFontSize + 'px';
+    }
+
+    function openPinModal() { document.getElementById('pinModal').classList.add('open'); document.getElementById('pinInput').focus(); }
+    function closePinModal() { document.getElementById('pinModal').classList.remove('open'); pendingCmd = null; }
+    function savePin() {
+      savedPin = document.getElementById('pinInput').value.trim();
+      localStorage.setItem('iclvd_remote_pin', savedPin);
+      document.getElementById('pinModal').classList.remove('open');
+      if (pendingCmd) {
+        const c = pendingCmd; pendingCmd = null;
+        sendCmd(c.action, c.payload);
+      }
+    }
+
+    function openAlertModal() {
+      document.getElementById('alertInput').value = currentState.alertaEmergencia?.texto || '';
+      document.getElementById('alertModal').classList.add('open');
+    }
+    function closeAlertModal() { document.getElementById('alertModal').classList.remove('open'); }
+    function sendAlert() {
+      const txt = document.getElementById('alertInput').value.trim();
+      if (!txt) return;
+      sendCmd('alert-show', { texto: txt });
+      closeAlertModal();
+    }
+    function hideAlert() { sendCmd('alert-hide'); closeAlertModal(); }
+
+    async function sendCmd(action, payload) {
+      if (navigator.vibrate) try { navigator.vibrate(15); } catch {}
+      try {
+        const resp = await fetch('/api/command', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-ICLVD-Pin': savedPin },
+          body: JSON.stringify({ action, payload }),
+        });
+        if (resp.status === 401) {
+          pendingCmd = { action, payload };
+          openPinModal();
+          return;
+        }
+        const data = await resp.json();
+        if (!data.ok && data.error) showToast(data.error);
+      } catch {
+        showToast('Sin conexión con cabina');
+      }
+    }
+
+    function renderStage() {
+      const s = currentState;
+      document.getElementById('stageSongTitle').textContent = s.titulo || 'Atril de Músicos';
+      document.getElementById('stageSectionBadge').textContent = s.etiquetaSeccion || '';
+
+      const keyBadge = document.getElementById('stageKeyBadge');
+      if (s.tonoActual) {
+        keyBadge.textContent = transposeChord(s.tonoActual, transposeSteps, notation) + (transposeSteps ? ` (${transposeSteps > 0 ? '+' : ''}${transposeSteps})` : '');
+      } else {
+        keyBadge.textContent = transposeSteps === 0 ? 'Orig' : (transposeSteps > 0 ? `+${transposeSteps}` : `${transposeSteps}`);
+      }
+
+      const raw = s.textoConAcordes || s.texto || '';
+      const sheet = document.getElementById('stageChordSheet');
+      sheet.style.fontSize = stageFontSize + 'px';
+      if (!raw.trim()) {
+        sheet.innerHTML = '<div style="color:var(--muted);font-size:15px;">Pantalla limpia</div>';
+      } else {
+        const lines = raw.split('\n');
+        sheet.innerHTML = lines.map((line) => {
+          const segs = parseChordLine(line);
+          const hasAny = segs.some((g) => g.chord);
+          if (!hasAny) {
+            return '<div class="chord-line"><span class="chord-lyric">' + escapeHtml(line || ' ') + '</span></div>';
+          }
+          return '<div class="chord-line">' + segs.map((g) =>
+            '<span class="chord-seg"><span class="chord-name">' + escapeHtml(g.chord || '\u00A0') + '</span><span class="chord-lyric">' + escapeHtml(g.lyric) + '</span></span>'
+          ).join('') + '</div>';
+        }).join('');
+      }
+
+      const nextCard = document.getElementById('stageNextCard');
+      if (s.siguienteTexto) {
+        nextCard.classList.remove('hidden');
+        document.getElementById('stageNextLabel').textContent = s.siguienteEtiqueta || 'Próximo';
+        document.getElementById('stageNextText').textContent = stripChords(s.siguienteTexto);
+      } else {
+        nextCard.classList.add('hidden');
+      }
+    }
+
+    function renderAll() {
+      const s = currentState;
+      const previewBox = document.getElementById('previewBox');
+      const livePill = document.getElementById('livePill');
+      previewBox.classList.toggle('is-blackout', !!s.isBlackout);
+      livePill.className = 'pill ' + (s.isBlackout ? 'blackout' : 'live');
+      livePill.textContent = s.isBlackout ? 'BLACKOUT' : (s.showText ? 'EN VIVO' : 'SOLO FONDO');
+
+      document.getElementById('btnBlackout').classList.toggle('active', !!s.isBlackout);
+      document.getElementById('btnText').textContent = s.showText ? 'Ocultar Texto' : 'Mostrar Texto';
+
+      document.getElementById('previewTitle').textContent = s.titulo || '';
+      document.getElementById('previewText').textContent = s.isBlackout
+        ? 'PANTALLA A NEGRO'
+        : (s.showText ? stripChords(s.texto || '') : '(Solo fondo visible)');
+
+      const subEl = document.getElementById('previewSub');
+      if (s.textoSecundario && !s.isBlackout && s.showText) {
+        subEl.classList.remove('hidden');
+        subEl.textContent = stripChords(s.textoSecundario);
+      } else {
+        subEl.classList.add('hidden');
+      }
+
+      // Diapositivas y chips (V1, C, V2...)
+      const slides = Array.isArray(s.slides) ? s.slides : [];
+      document.getElementById('slidesCount').textContent = String(slides.length);
+      const chipsHtml = slides.map((sl, idx) =>
+        `<button class="chip ${idx === s.activeSlideIndex ? 'active' : ''}" onclick="sendCmd('select-slide', { index: ${idx} })">${escapeHtml(shortCode(sl.tipo, idx))}</button>`
+      ).join('');
+      document.getElementById('remoteChips').innerHTML = chipsHtml;
+      document.getElementById('stageChips').innerHTML = chipsHtml;
+
+      const listEl = document.getElementById('slidesList');
+      if (slides.length === 0) {
+        listEl.innerHTML = '<div style="color:var(--muted);font-size:13px;text-align:center;padding:18px;">Selecciona una canción o capítulo desde cabina o desde el Plan de Servicio.</div>';
+      } else {
+        listEl.innerHTML = slides.map((sl, idx) => `
+          <button class="slide-item ${idx === s.activeSlideIndex ? 'active' : ''}" onclick="sendCmd('select-slide', { index: ${idx} })">
+            <div class="slide-tag">${escapeHtml(sl.tipo || ('Diapositiva ' + (idx + 1)))}</div>
+            <div class="slide-body">${escapeHtml(stripChords(sl.texto || ''))}</div>
+          </button>
+        `).join('');
+      }
+
+      // Plan de servicio / Cronograma
+      const plan = s.planServicio || { horaInicio: '19:00', nombreServicio: 'Plan de Servicio' };
+      const setlist = Array.isArray(s.setlist) ? s.setlist : [];
+      document.getElementById('planServiceName').textContent = plan.nombreServicio || 'Plan de Servicio';
+      document.getElementById('planNotes').textContent = plan.notasGenerales || '';
+      let accMin = 0;
+      const planListEl = document.getElementById('planList');
+      if (setlist.length === 0) {
+        document.getElementById('planTotalDuration').textContent = '0 min';
+        planListEl.innerHTML = '<div style="color:var(--muted);font-size:13px;text-align:center;padding:18px;">Aún no hay elementos en la Lista de Culto.</div>';
+      } else {
+        planListEl.innerHTML = setlist.map((it, idx) => {
+          const slot = addMinutes(plan.horaInicio || '19:00', accMin);
+          const dur = Number(it.duracionMin) || 5;
+          accMin += dur;
+          return `
+            <button class="plan-item" onclick="sendCmd('select-setlist', { id: '${escapeHtml(it.id)}', index: ${idx} })">
+              <div class="plan-time">${slot}</div>
+              <div style="flex:1;min-width:0;">
+                <div style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(it.titulo || 'Sin título')}</div>
+                <div style="display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap;">
+                  <span class="plan-badge">${escapeHtml(it.tipo || 'ítem')}</span>
+                  <span style="font-size:11px;color:var(--muted);">${dur} min</span>
+                  ${it.responsable ? `<span style="font-size:11px;color:#6ee7b7;">· ${escapeHtml(it.responsable)}</span>` : ''}
+                </div>
+                ${it.notas ? `<div style="font-size:11px;color:var(--muted);margin-top:3px;">${escapeHtml(it.notas)}</div>` : ''}
+              </div>
+            </button>
+          `;
+        }).join('');
+        document.getElementById('planTotalDuration').textContent = `${accMin} min total`;
+      }
+
+      renderStage();
+      updateTimerPill();
+    }
+
+    function updateTimerPill() {
+      const t = currentState.stageTimer;
+      const pill = document.getElementById('timerPill');
+      if (!t || (!t.running && t.remainingSec === t.durationSec)) {
+        pill.classList.add('hidden');
+        return;
+      }
+      pill.classList.remove('hidden');
+      let rem = Number(t.remainingSec) || 0;
+      if (t.running && t.endsAt) {
+        rem = Math.max(0, Math.round((t.endsAt - Date.now()) / 1000));
+      }
+      const mm = String(Math.floor(rem / 60)).padStart(2, '0');
+      const ss = String(rem % 60).padStart(2, '0');
+      pill.textContent = `⏱ ${mm}:${ss}`;
+    }
+    setInterval(updateTimerPill, 1000);
+
+    function connectSSE() {
+      const role = activeTab === 'stage' ? 'stage' : 'remote';
+      const es = new EventSource('/api/events?role=' + role);
+      es.addEventListener('open', () => {
+        document.getElementById('connDot').classList.remove('offline');
+        document.getElementById('connSub').textContent = 'Conectado por WiFi local';
+      });
+      es.addEventListener('state', (ev) => {
+        try {
+          currentState = JSON.parse(ev.data);
+          renderAll();
+        } catch {}
+      });
+      es.addEventListener('error', () => {
+        document.getElementById('connDot').classList.add('offline');
+        document.getElementById('connSub').textContent = 'Reconectando a cabina...';
+      });
+    }
+
+    document.getElementById('btnNotation').textContent = notation === 'en' ? 'C D E' : 'Do Re';
+    switchTab(activeTab);
+    connectSSE();
+  </script>
+</body>
+</html>
