@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Megaphone, Type, Trash2, MessageSquare, Send, Clock, Play, Pause, RotateCcw,
-  Wifi, Users, Music, BookOpen,
+  Wifi, Users, Music, BookOpen, HeartHandshake, Radio, Copy, Check, Tv, Sparkles,
 } from 'lucide-react';
 import { useStore } from '../../store';
+import PeticionesOracionView from './PeticionesOracionView';
+import ServiceAudioRecorder from '../../modules/asistente/ServiceAudioRecorder';
 
 const QUICK_CUES = {
   todos: [
@@ -31,34 +33,51 @@ const CHANNEL_LABELS = {
   pastor: { label: 'Pastor', color: 'sky', icon: BookOpen },
 };
 
-// Consola Compacta de Servicio:
-// Columna 1: Cintillo rápido + Títulos/Notas + Cronómetro de Púlpito
-// Columna 2: Chat Interno en Red Local WiFi (Cabina <-> Músicos <-> Pastor, sin interrumpir la pantalla)
-export default function ConsolaAlertas({ remoteActive = false, onOpenRemoteSettings }) {
+const TABERNACLE_NOTICES = [
+  'Reunión de Síndicos al terminar el servicio',
+  'Reunión de Directiva al terminar el servicio',
+  'Reunión de Iglesia al terminar el servicio',
+  'Ofrenda de apoyo a la transmisión internacional',
+];
+
+const LIMPIEZA_PREFIX = 'La limpieza semanal del Tabernáculo corresponde a: ';
+
+// Consola Unificada de Servicio:
+// Sub-pestaña 1: Avisos Broadcast Glass, Limpieza Semanal, Títulos/Notas, Cronómetro e Intercom WiFi
+// Sub-pestaña 2: Peticiones de Oración (WhatsApp, Zoom, WiFi Diáconos y PDF A4 en 4 tarjetas recortables)
+// Sub-pestaña 3: Cuenta Regresiva Pre-Culto, Grabadora del Culto por Partes y Lower Thirds Transparente (/stream-overlay)
+export default function ConsolaAlertas({
+  remoteActive = false,
+  remoteStatus = null,
+  onOpenRemoteSettings,
+  onNotify,
+}) {
   const {
     alertaEmergencia, setAlertaEmergencia, enviarTexto, velocidadCintillo,
-    stageTimer, setStageTimer, setEstado,
+    stageTimer, setStageTimer, setEstado, preCulto, setPreCulto,
   } = useStore();
+
+  const [subTab, setSubTab] = useState('avisos'); // 'avisos' | 'peticiones' | 'produccion'
 
   const alerta = alertaEmergencia || { visible: false, texto: '' };
   const [cintilloTexto, setCintilloTexto] = useState('');
+  const [limpiezaNombre, setLimpiezaNombre] = useState('');
   const [tituloSermon, setTituloSermon] = useState('');
   const [subtituloSermon, setSubtituloSermon] = useState('');
   const [notas, setNotas] = useState([]);
   const [nuevaNota, setNuevaNota] = useState('');
+
+  // Pre-culto countdown
+  const [preTitulo, setPreTitulo] = useState(preCulto?.titulo || 'El servicio comenzará en breve');
+  const [preSubtitulo, setPreSubtitulo] = useState(preCulto?.subtitulo || 'Bienvenidos al Tabernáculo');
+  const [preMinutos, setPreMinutos] = useState(Math.max(1, Math.round((preCulto?.durationSec || 300) / 60)));
+  const [copiedOverlay, setCopiedOverlay] = useState(false);
 
   // Chat interno por áreas (Intercom WiFi)
   const [chatChannel, setChatChannel] = useState('todos');
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
   const chatEndRef = useRef(null);
-
-  const chips = [
-    'Vehículo mal estacionado',
-    'Apagar luces de vehículo',
-    'Padres pasar a cunas',
-    'Reunión de directiva al terminar',
-  ];
 
   // Cargar historial y suscribirse a mensajes nuevos del chat interno LAN
   useEffect(() => {
@@ -91,6 +110,16 @@ export default function ConsolaAlertas({ remoteActive = false, onOpenRemoteSetti
     setNuevaNota('');
   };
 
+  const proyectarLimpieza = () => {
+    const resp = limpiezaNombre.trim();
+    const textoFinal = resp ? `${LIMPIEZA_PREFIX}${resp}` : LIMPIEZA_PREFIX;
+    setCintilloTexto(textoFinal);
+    if (resp) {
+      setAlertaEmergencia({ visible: true, texto: textoFinal });
+      onNotify?.('Aviso de limpieza semanal proyectado.');
+    }
+  };
+
   const enviarMensajeChat = async (customText) => {
     const text = String(customText !== undefined ? customText : chatInput).trim();
     if (!text) return;
@@ -103,7 +132,6 @@ export default function ConsolaAlertas({ remoteActive = false, onOpenRemoteSetti
         text,
       });
     } else {
-      // Fallback en modo navegador
       const now = Date.now();
       setChatMessages((prev) => [
         ...prev,
@@ -155,335 +183,581 @@ export default function ConsolaAlertas({ remoteActive = false, onOpenRemoteSetti
     }
   };
 
+  // Pre-Culto Countdown helpers
+  const iniciarPreCulto = (minutosOverride) => {
+    const m = Math.max(1, Number(minutosOverride ?? preMinutos) || 5);
+    setPreMinutos(m);
+    const durSec = m * 60;
+    setPreCulto({
+      active: true,
+      titulo: preTitulo.trim() || 'El servicio comenzará en breve',
+      subtitulo: preSubtitulo.trim(),
+      durationSec: durSec,
+      endsAt: Date.now() + durSec * 1000,
+    });
+    setEstado({ isBlackout: false });
+    onNotify?.(`⏱️ Cuenta regresiva Pre-Culto iniciada (${m} min) en el proyector.`);
+  };
+
+  const detenerPreCulto = () => {
+    setPreCulto({ active: false, endsAt: null });
+    onNotify?.('Cuenta regresiva Pre-Culto ocultada.');
+  };
+
+  const streamOverlayUrl =
+    remoteStatus?.streamOverlayUrl ||
+    (remoteStatus?.primaryIp ? `http://${remoteStatus.primaryIp}:${remoteStatus.port || 3550}/stream-overlay` : '');
+
+  const copyOverlayUrl = () => {
+    if (!streamOverlayUrl) return;
+    navigator.clipboard?.writeText(streamOverlayUrl).catch(() => {});
+    setCopiedOverlay(true);
+    setTimeout(() => setCopiedOverlay(false), 1800);
+    onNotify?.('Enlace /stream-overlay copiado para OBS Studio / Zoom / ManyCam.');
+  };
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-      {/* ============ COLUMNA IZQUIERDA (7 cols): CINTILLO + TÍTULOS/NOTAS + CRONÓMETRO ============ */}
-      <div className="lg:col-span-7 space-y-4">
-        {/* Cintillo rápido en vivo */}
-        <div className="bg-zinc-900/50 border border-white/[0.08] rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-100 flex items-center gap-2">
-              <Megaphone size={14} className="text-amber-400" /> Cintillo rápido en pantalla
-            </h3>
-            {alerta.visible && (
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-200 text-[10px] font-bold">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse" /> EN VIVO
-              </span>
-            )}
-          </div>
+    <div className="space-y-4">
+      {/* Navegación interna de 3 sub-pestañas limpias */}
+      <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-zinc-900/75 border border-white/[0.08]">
+        <button
+          type="button"
+          onClick={() => setSubTab('avisos')}
+          className={`flex-1 min-w-[155px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition ${
+            subTab === 'avisos'
+              ? 'bg-amber-600 text-white shadow-lg shadow-amber-600/20'
+              : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
+          }`}
+        >
+          <Megaphone size={14} /> Avisos & Intercom
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('peticiones')}
+          className={`flex-1 min-w-[175px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition ${
+            subTab === 'peticiones'
+              ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/20'
+              : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
+          }`}
+        >
+          <HeartHandshake size={14} /> Peticiones de Oración
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('produccion')}
+          className={`flex-1 min-w-[195px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition ${
+            subTab === 'produccion'
+              ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20'
+              : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
+          }`}
+        >
+          <Radio size={14} /> Pre-Culto, Grabación & OBS
+        </button>
+      </div>
 
-          <div className="flex gap-2">
-            <input
-              value={cintilloTexto}
-              onChange={(e) => setCintilloTexto(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && cintilloTexto.trim()) {
-                  setAlertaEmergencia({ visible: true, texto: cintilloTexto });
-                }
-              }}
-              placeholder="Escribe un aviso discreto (ej. Placa ABC-123, padres pasar a cunas)..."
-              className="flex-1 h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-xs text-zinc-100 placeholder-zinc-500 focus:border-amber-500 focus:outline-none"
-            />
-            <button
-              onClick={() => setAlertaEmergencia({ visible: true, texto: cintilloTexto })}
-              className="px-3.5 h-9 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition shrink-0"
-            >
-              Proyectar
-            </button>
-            {alerta.visible && (
-              <button
-                onClick={() => setAlertaEmergencia({ visible: false, texto: '' })}
-                className="px-3 h-9 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-semibold transition shrink-0"
-              >
-                Ocultar
-              </button>
-            )}
-          </div>
+      {/* ==================== SUB-PESTAÑA 1: AVISOS & INTERCOM ==================== */}
+      {subTab === 'avisos' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          {/* COLUMNA IZQUIERDA (7 cols): CINTILLO + TÍTULOS/NOTAS + CRONÓMETRO */}
+          <div className="lg:col-span-7 space-y-4">
+            {/* Cintillo rápido en vivo (Broadcast Glass) */}
+            <div className="bg-zinc-900/50 border border-white/[0.08] rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-100 flex items-center gap-2">
+                  <Megaphone size={14} className="text-amber-400" /> Aviso Discreto en Pantalla (Broadcast Glass)
+                </h3>
+                {alerta.visible && (
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-200 text-[10px] font-bold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse" /> EN VIVO
+                  </span>
+                )}
+              </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            {chips.map((c) => (
-              <button
-                key={c}
-                onClick={() => setCintilloTexto(c)}
-                className="px-2.5 py-1 rounded-full bg-zinc-800/80 border border-zinc-700/80 text-[11px] text-zinc-300 hover:bg-zinc-700 hover:text-white transition"
-              >
-                {c}
-              </button>
-            ))}
-            <div className="ml-auto flex items-center gap-2 text-[11px] text-zinc-400">
-              <span>{velocidadCintillo ?? 25}s</span>
-              <input
-                type="range"
-                min={10}
-                max={60}
-                step={5}
-                value={velocidadCintillo ?? 25}
-                onChange={(e) => setEstado({ velocidadCintillo: Number(e.target.value) })}
-                className="w-20 accent-amber-500"
-                title="Duración del recorrido del cintillo"
-              />
+              <div className="flex gap-2">
+                <input
+                  value={cintilloTexto}
+                  onChange={(e) => setCintilloTexto(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && cintilloTexto.trim()) {
+                      setAlertaEmergencia({ visible: true, texto: cintilloTexto });
+                    }
+                  }}
+                  placeholder="Escribe un aviso o elige una sugerencia del Tabernáculo..."
+                  className="flex-1 h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-xs text-zinc-100 placeholder-zinc-500 focus:border-amber-500 focus:outline-none"
+                />
+                <button
+                  onClick={() => cintilloTexto.trim() && setAlertaEmergencia({ visible: true, texto: cintilloTexto })}
+                  className="px-3.5 h-9 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition shrink-0"
+                >
+                  Proyectar
+                </button>
+                {alerta.visible && (
+                  <button
+                    onClick={() => setAlertaEmergencia({ visible: false, texto: '' })}
+                    className="px-3 h-9 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-semibold transition shrink-0"
+                  >
+                    Ocultar
+                  </button>
+                )}
+              </div>
+
+              {/* Sugerencias oficiales del Tabernáculo */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {TABERNACLE_NOTICES.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => {
+                      setCintilloTexto(c);
+                      setAlertaEmergencia({ visible: true, texto: c });
+                    }}
+                    className="px-2.5 py-1 rounded-full bg-zinc-800/80 border border-zinc-700/80 text-[11px] text-zinc-200 hover:bg-amber-500/20 hover:border-amber-500/40 hover:text-amber-100 transition"
+                    title="Clic para cargar y proyectar este aviso"
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+
+              {/* Campo rápido: Limpieza semanal del Tabernáculo */}
+              <div className="p-2.5 rounded-xl bg-zinc-950/75 border border-white/[0.06] flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-semibold text-amber-200/90 shrink-0">
+                  🧹 {LIMPIEZA_PREFIX}
+                </span>
+                <input
+                  type="text"
+                  value={limpiezaNombre}
+                  onChange={(e) => setLimpiezaNombre(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') proyectarLimpieza(); }}
+                  placeholder="Ej. Familia Pérez / Grupo de Jóvenes..."
+                  className="flex-1 min-w-[160px] h-8 bg-zinc-900 border border-zinc-700 rounded-lg px-2.5 text-xs text-white outline-none focus:border-amber-500"
+                />
+                <button
+                  type="button"
+                  onClick={proyectarLimpieza}
+                  className="h-8 px-3 rounded-lg bg-amber-600/85 hover:bg-amber-500 text-white text-[11px] font-bold transition shrink-0"
+                >
+                  Proyectar
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between text-[11px] text-zinc-400 pt-1">
+                <span>Diseño Broadcast Glass oscuro (elegante y discreto sobre cualquier fondo)</span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span>Velocidad: {velocidadCintillo ?? 25}s</span>
+                  <input
+                    type="range"
+                    min={10}
+                    max={60}
+                    step={5}
+                    value={velocidadCintillo ?? 25}
+                    onChange={(e) => setEstado({ velocidadCintillo: Number(e.target.value) })}
+                    className="w-20 accent-amber-500"
+                    title="Duración del recorrido si el aviso es largo"
+                  />
+                </div>
+              </div>
             </div>
+
+            {/* Títulos y notas de predicación */}
+            <div className="bg-zinc-900/50 border border-white/[0.08] rounded-2xl p-4 space-y-3">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-100 flex items-center gap-2">
+                <Type size={14} className="text-sky-400" /> Títulos, Temas y Puntos del Sermón
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                <input
+                  value={tituloSermon}
+                  onChange={(e) => setTituloSermon(e.target.value)}
+                  placeholder="Título del sermón (ej. FE PERFECTA)"
+                  className="sm:col-span-6 h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-xs text-zinc-100 placeholder-zinc-500 focus:border-sky-500 focus:outline-none"
+                />
+                <input
+                  value={subtituloSermon}
+                  onChange={(e) => setSubtituloSermon(e.target.value)}
+                  placeholder="Subtítulo / Predicador"
+                  className="sm:col-span-4 h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-xs text-zinc-100 placeholder-zinc-500 focus:border-sky-500 focus:outline-none"
+                />
+                <button
+                  onClick={() => enviarTexto(tituloSermon, subtituloSermon, { etiquetaSeccion: 'SERMÓN' })}
+                  className="sm:col-span-2 h-9 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition"
+                >
+                  Proyectar
+                </button>
+              </div>
+
+              <div className="border-t border-white/[0.06] pt-3 space-y-2">
+                <div className="flex gap-2">
+                  <input
+                    value={nuevaNota}
+                    onChange={(e) => setNuevaNota(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') agregarNota(); }}
+                    placeholder="Añadir punto o nota rápida del mensaje..."
+                    className="flex-1 h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-xs text-zinc-100 placeholder-zinc-500 focus:border-sky-500 focus:outline-none"
+                  />
+                  <button
+                    onClick={agregarNota}
+                    className="px-3.5 h-9 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold transition"
+                  >
+                    + Añadir
+                  </button>
+                </div>
+                {notas.length === 0 ? (
+                  <p className="text-[11px] text-zinc-500 italic">Sin puntos aún. Añade frases clave para proyectarlas con 1 clic.</p>
+                ) : (
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto custom-scrollbar">
+                    {notas.map((n, i) => (
+                      <div key={i} className="flex items-center gap-2 bg-zinc-950/70 border border-white/[0.06] rounded-lg px-2.5 py-1.5">
+                        <span className="text-[11px] text-sky-400 font-mono font-bold w-4 shrink-0">{i + 1}</span>
+                        <span className="flex-1 min-w-0 text-xs text-zinc-200 truncate">{n}</span>
+                        <button
+                          onClick={() => enviarTexto(n, tituloSermon || 'Nota', { etiquetaSeccion: `Punto ${i + 1}` })}
+                          className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-sky-600 text-[11px] font-semibold text-zinc-200 hover:text-white transition shrink-0"
+                        >
+                          Proyectar
+                        </button>
+                        <button
+                          onClick={() => setNotas(notas.filter((_, j) => j !== i))}
+                          className="text-zinc-500 hover:text-red-400 shrink-0"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Cronómetro de Púlpito (solo visible en Atril y Portal Pastor) */}
+            <div className="bg-zinc-900/50 border border-white/[0.08] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-300">
+                  <Clock size={16} />
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-zinc-100">Cronómetro de Púlpito / Atril</div>
+                  <div className="text-[11px] text-zinc-400">Visible solo en tablets de músicos y Portal del Pastor</div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-mono text-lg font-bold text-emerald-300 tabular-nums px-2">
+                  {String(mins).padStart(2, '0')}:{String(secs).padStart(2, '0')}
+                </span>
+                {[15, 30, 45].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setTimerPreset(m)}
+                    className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] font-semibold text-zinc-300 transition"
+                  >
+                    {m}m
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={toggleTimer}
+                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                    stageTimer?.running
+                      ? 'bg-amber-600 hover:bg-amber-500 text-white'
+                      : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                  }`}
+                >
+                  {stageTimer?.running ? <><Pause size={12} /> Pausar</> : <><Play size={12} /> Iniciar</>}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTimerPreset(Math.max(5, Math.round((stageTimer?.durationSec || 1800) / 60)))}
+                  className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition"
+                  title="Reiniciar"
+                >
+                  <RotateCcw size={13} />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* COLUMNA DERECHA (5 cols): CHAT INTERNO WIFI POR ÁREAS (INTERCOM) */}
+          <div className="lg:col-span-5 bg-zinc-900/60 border border-emerald-500/20 rounded-2xl flex flex-col overflow-hidden h-[560px]">
+            <div className="px-4 py-3 border-b border-white/[0.08] bg-emerald-500/[0.06] flex items-center justify-between gap-2 shrink-0">
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-200 flex items-center gap-2">
+                  <MessageSquare size={14} className="text-emerald-400" /> Intercom Interno WiFi
+                </h3>
+                <p className="text-[10px] text-zinc-400 mt-0.5">
+                  Mensajes privados a celulares, Atril y Pastor (nunca salen al público)
+                </p>
+              </div>
+              {chatMessages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={limpiarChat}
+                  className="text-[10px] text-zinc-400 hover:text-red-300 px-2 py-1 rounded bg-white/[0.04] transition"
+                  title="Limpiar chat del servicio"
+                >
+                  Limpiar
+                </button>
+              )}
+            </div>
+
+            {!remoteActive && (
+              <div className="px-3.5 py-2 bg-amber-500/10 border-b border-amber-500/25 flex items-center justify-between gap-2 text-[11px] text-amber-200 shrink-0">
+                <span className="flex items-center gap-1.5">
+                  <Wifi size={12} /> Activa WiFi para chatear con celulares y tablets.
+                </span>
+                {onOpenRemoteSettings && (
+                  <button
+                    type="button"
+                    onClick={onOpenRemoteSettings}
+                    className="px-2 py-0.5 rounded bg-amber-500/25 hover:bg-amber-500/35 font-bold text-amber-100 transition shrink-0"
+                  >
+                    Activar
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="grid grid-cols-3 gap-1 p-2 border-b border-white/[0.06] bg-zinc-950/50 shrink-0">
+              {Object.entries(CHANNEL_LABELS).map(([id, meta]) => {
+                const Icon = meta.icon;
+                const active = chatChannel === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setChatChannel(id)}
+                    className={`inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-[11px] font-bold transition ${
+                      active
+                        ? 'bg-emerald-600 text-white shadow'
+                        : 'bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800'
+                    }`}
+                  >
+                    <Icon size={12} /> {meta.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="px-3 py-2 border-b border-white/[0.06] flex flex-wrap gap-1 shrink-0 bg-zinc-950/30">
+              {(QUICK_CUES[chatChannel] || QUICK_CUES.todos).map((cue) => (
+                <button
+                  key={cue}
+                  type="button"
+                  onClick={() => enviarMensajeChat(cue)}
+                  className="px-2 py-0.5 rounded-full bg-white/[0.05] hover:bg-emerald-500/20 border border-white/[0.08] hover:border-emerald-500/40 text-[10px] text-zinc-300 hover:text-emerald-200 transition"
+                >
+                  {cue}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar">
+              {mensajesVisibles.length === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center text-center text-zinc-500 px-4">
+                  <MessageSquare size={26} className="opacity-25 mb-2" />
+                  <p className="text-xs font-medium text-zinc-400">Sin mensajes en este canal</p>
+                  <p className="text-[11px] text-zinc-500 mt-1">
+                    Escribe un aviso abajo o usa los botones rápidos para comunicarte con músicos, director o pastor sin interrumpir el culto.
+                  </p>
+                </div>
+              ) : (
+                mensajesVisibles.map((m) => {
+                  const isBooth = m.fromRole === 'cabina';
+                  const chTag = CHANNEL_LABELS[m.channel]?.label || 'Todos';
+                  return (
+                    <div
+                      key={m.id}
+                      className={`flex flex-col ${isBooth ? 'items-end' : 'items-start'}`}
+                    >
+                      <div
+                        className={`max-w-[88%] rounded-xl px-3 py-2 text-xs space-y-1 ${
+                          isBooth
+                            ? 'bg-emerald-600/25 border border-emerald-500/35 text-emerald-50'
+                            : 'bg-zinc-800/90 border border-white/[0.08] text-zinc-100'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 text-[10px] opacity-75">
+                          <span className="font-bold">{m.from}</span>
+                          <span className="px-1.5 py-0.2 rounded bg-black/30 uppercase">{chTag}</span>
+                          <span className="ml-auto font-mono">{m.hora}</span>
+                        </div>
+                        <div className="leading-relaxed break-words">{m.text}</div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+              <div ref={chatEndRef} />
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                enviarMensajeChat();
+              }}
+              className="p-2.5 border-t border-white/[0.08] bg-zinc-950/60 flex gap-2 shrink-0"
+            >
+              <input
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder={`Mensaje a ${CHANNEL_LABELS[chatChannel]?.label || 'Todos'}...`}
+                className="flex-1 h-9 bg-zinc-900 border border-zinc-700 rounded-xl px-3 text-xs text-white placeholder-zinc-500 outline-none focus:border-emerald-500"
+              />
+              <button
+                type="submit"
+                disabled={!chatInput.trim()}
+                className="px-3.5 h-9 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1 transition disabled:opacity-40"
+              >
+                <Send size={13} />
+              </button>
+            </form>
           </div>
         </div>
+      )}
 
-        {/* Títulos y notas de predicación */}
-        <div className="bg-zinc-900/50 border border-white/[0.08] rounded-2xl p-4 space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-100 flex items-center gap-2">
-            <Type size={14} className="text-sky-400" /> Títulos, Temas y Puntos del Sermón
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-            <input
-              value={tituloSermon}
-              onChange={(e) => setTituloSermon(e.target.value)}
-              placeholder="Título del sermón (ej. FE PERFECTA)"
-              className="sm:col-span-6 h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-xs text-zinc-100 placeholder-zinc-500 focus:border-sky-500 focus:outline-none"
-            />
-            <input
-              value={subtituloSermon}
-              onChange={(e) => setSubtituloSermon(e.target.value)}
-              placeholder="Subtítulo / Predicador"
-              className="sm:col-span-4 h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-xs text-zinc-100 placeholder-zinc-500 focus:border-sky-500 focus:outline-none"
-            />
-            <button
-              onClick={() => enviarTexto(tituloSermon, subtituloSermon, { etiquetaSeccion: 'SERMÓN' })}
-              className="sm:col-span-2 h-9 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition"
-            >
-              Proyectar
-            </button>
+      {/* ==================== SUB-PESTAÑA 2: PETICIONES DE ORACIÓN ==================== */}
+      {subTab === 'peticiones' && (
+        <PeticionesOracionView remoteActive={remoteActive} onNotify={onNotify} />
+      )}
+
+      {/* ==================== SUB-PESTAÑA 3: PRE-CULTO, GRABADORA & TRANSMISIÓN ==================== */}
+      {subTab === 'produccion' && (
+        <div className="space-y-4">
+          {/* 1) Cuenta Regresiva Pre-Culto */}
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-950/35 to-zinc-900/70 border border-indigo-500/25 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-indigo-500/15 border border-indigo-500/35 flex items-center justify-center text-indigo-300">
+                  <Sparkles size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Cuenta Regresiva Pre-Culto en Pantalla</h3>
+                  <p className="text-[11px] text-zinc-400">
+                    Muestra un reloj elegante a pantalla completa antes de iniciar el servicio, sobre tu fondo o ambiente activo.
+                  </p>
+                </div>
+              </div>
+              {preCulto?.active && (
+                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 inline-flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> EN PROYECTOR
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
+              <input
+                type="text"
+                value={preTitulo}
+                onChange={(e) => setPreTitulo(e.target.value)}
+                placeholder="Mensaje principal (ej. El servicio comenzará en breve)"
+                className="md:col-span-5 h-9 bg-zinc-950/80 border border-zinc-700 rounded-xl px-3 text-xs text-white outline-none focus:border-indigo-500"
+              />
+              <input
+                type="text"
+                value={preSubtitulo}
+                onChange={(e) => setPreSubtitulo(e.target.value)}
+                placeholder="Subtítulo (ej. Bienvenidos al Tabernáculo)"
+                className="md:col-span-4 h-9 bg-zinc-950/80 border border-zinc-700 rounded-xl px-3 text-xs text-white outline-none focus:border-indigo-500"
+              />
+              <div className="md:col-span-3 flex items-center gap-1.5">
+                <input
+                  type="number"
+                  min={1}
+                  max={120}
+                  value={preMinutos}
+                  onChange={(e) => setPreMinutos(Math.max(1, Number(e.target.value) || 5))}
+                  className="w-16 h-9 bg-zinc-950/80 border border-zinc-700 rounded-xl px-2 text-xs text-white text-center font-mono outline-none focus:border-indigo-500"
+                />
+                <span className="text-xs text-zinc-400">min</span>
+                {preCulto?.active ? (
+                  <button
+                    type="button"
+                    onClick={detenerPreCulto}
+                    className="flex-1 h-9 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition"
+                  >
+                    Ocultar
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => iniciarPreCulto()}
+                    className="flex-1 h-9 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition"
+                  >
+                    Lanzar
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] uppercase tracking-wider text-zinc-500 font-bold mr-1">Lanzamiento rápido:</span>
+              {[3, 5, 10, 15].map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => iniciarPreCulto(m)}
+                  className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-indigo-600 text-zinc-200 hover:text-white text-[11px] font-bold transition"
+                >
+                  ⏱️ {m} minutos
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="border-t border-white/[0.06] pt-3 space-y-2">
-            <div className="flex gap-2">
-              <input
-                value={nuevaNota}
-                onChange={(e) => setNuevaNota(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') agregarNota(); }}
-                placeholder="Añadir punto o nota rápida del mensaje..."
-                className="flex-1 h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-xs text-zinc-100 placeholder-zinc-500 focus:border-sky-500 focus:outline-none"
-              />
-              <button
-                onClick={agregarNota}
-                className="px-3.5 h-9 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold transition"
-              >
-                + Añadir
-              </button>
+          {/* 2) Grabadora del Culto por Partes (WhatsApp) */}
+          <ServiceAudioRecorder onNotify={onNotify} />
+
+          {/* 3) Salida Transparente de Transmisión para OBS Studio / ManyCam / vMix / Zoom */}
+          <div className="p-4 rounded-2xl bg-zinc-900/65 border border-sky-500/25 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-500/35 flex items-center justify-center text-sky-300">
+                  <Tv size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Salida Transparente para Transmisión (Lower Thirds · OBS / ManyCam / Zoom)</h3>
+                  <p className="text-[11px] text-zinc-400">
+                    Envía tus letras, versículos y avisos con fondo 100% transparente directo sobre tus cámaras sin cargar el proyector.
+                  </p>
+                </div>
+              </div>
             </div>
-            {notas.length === 0 ? (
-              <p className="text-[11px] text-zinc-500 italic">Sin puntos aún. Añade frases clave para proyectarlas con 1 clic.</p>
+
+            {remoteActive && streamOverlayUrl ? (
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2 bg-zinc-950 border border-sky-500/30 rounded-xl px-3 py-2">
+                  <span className="text-xs font-mono text-sky-200 truncate flex-1">{streamOverlayUrl}</span>
+                  <button
+                    type="button"
+                    onClick={copyOverlayUrl}
+                    className="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold inline-flex items-center gap-1.5 transition shrink-0"
+                  >
+                    {copiedOverlay ? <><Check size={13} /> Copiado</> : <><Copy size={13} /> Copiar URL</>}
+                  </button>
+                </div>
+                <p className="text-[11px] text-zinc-400 leading-relaxed">
+                  <strong className="text-zinc-200">Cómo usar en OBS Studio / ManyCam / vMix:</strong> agrega una fuente de tipo <strong className="text-sky-300">Navegador (Browser Source)</strong>, pega la URL de arriba en resolución <code className="text-zinc-200">1920×1080</code> y listo: cada estrofa o cita aparecerá como subtítulo profesional sobre la cámara del predicador.
+                </p>
+              </div>
             ) : (
-              <div className="space-y-1.5 max-h-40 overflow-y-auto custom-scrollbar">
-                {notas.map((n, i) => (
-                  <div key={i} className="flex items-center gap-2 bg-zinc-950/70 border border-white/[0.06] rounded-lg px-2.5 py-1.5">
-                    <span className="text-[11px] text-sky-400 font-mono font-bold w-4 shrink-0">{i + 1}</span>
-                    <span className="flex-1 min-w-0 text-xs text-zinc-200 truncate">{n}</span>
-                    <button
-                      onClick={() => enviarTexto(n, tituloSermon || 'Nota', { etiquetaSeccion: `Punto ${i + 1}` })}
-                      className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-sky-600 text-[11px] font-semibold text-zinc-200 hover:text-white transition shrink-0"
-                    >
-                      Proyectar
-                    </button>
-                    <button
-                      onClick={() => setNotas(notas.filter((_, j) => j !== i))}
-                      className="text-zinc-500 hover:text-red-400 shrink-0"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                ))}
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs text-amber-200">
+                  Activa el Servidor WiFi local para habilitar la URL <code className="font-mono">/stream-overlay</code> para OBS, ManyCam o Zoom.
+                </span>
+                {onOpenRemoteSettings && (
+                  <button
+                    type="button"
+                    onClick={onOpenRemoteSettings}
+                    className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition"
+                  >
+                    Activar Servidor WiFi
+                  </button>
+                )}
               </div>
             )}
           </div>
         </div>
-
-        {/* Cronómetro de Púlpito (solo visible en Atril y Portal Pastor) */}
-        <div className="bg-zinc-900/50 border border-white/[0.08] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-300">
-              <Clock size={16} />
-            </div>
-            <div>
-              <div className="text-xs font-bold text-zinc-100">Cronómetro de Púlpito / Atril</div>
-              <div className="text-[11px] text-zinc-400">Visible solo en tablets de músicos y Portal del Pastor</div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-mono text-lg font-bold text-emerald-300 tabular-nums px-2">
-              {String(mins).padStart(2, '0')}:{String(secs).padStart(2, '0')}
-            </span>
-            {[15, 30, 45].map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setTimerPreset(m)}
-                className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] font-semibold text-zinc-300 transition"
-              >
-                {m}m
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={toggleTimer}
-              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                stageTimer?.running
-                  ? 'bg-amber-600 hover:bg-amber-500 text-white'
-                  : 'bg-emerald-600 hover:bg-emerald-500 text-white'
-              }`}
-            >
-              {stageTimer?.running ? <><Pause size={12} /> Pausar</> : <><Play size={12} /> Iniciar</>}
-            </button>
-            <button
-              type="button"
-              onClick={() => setTimerPreset(Math.max(5, Math.round((stageTimer?.durationSec || 1800) / 60)))}
-              className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition"
-              title="Reiniciar"
-            >
-              <RotateCcw size={13} />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* ============ COLUMNA DERECHA (5 cols): CHAT INTERNO WIFI POR ÁREAS (INTERCOM) ============ */}
-      <div className="lg:col-span-5 bg-zinc-900/60 border border-emerald-500/20 rounded-2xl flex flex-col overflow-hidden h-[540px]">
-        <div className="px-4 py-3 border-b border-white/[0.08] bg-emerald-500/[0.06] flex items-center justify-between gap-2 shrink-0">
-          <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-200 flex items-center gap-2">
-              <MessageSquare size={14} className="text-emerald-400" /> Intercom Interno WiFi
-            </h3>
-            <p className="text-[10px] text-zinc-400 mt-0.5">
-              Mensajes privados a celulares, Atril y Pastor (nunca salen al público)
-            </p>
-          </div>
-          {chatMessages.length > 0 && (
-            <button
-              type="button"
-              onClick={limpiarChat}
-              className="text-[10px] text-zinc-400 hover:text-red-300 px-2 py-1 rounded bg-white/[0.04] transition"
-              title="Limpiar chat del servicio"
-            >
-              Limpiar
-            </button>
-          )}
-        </div>
-
-        {/* Aviso si WiFi está apagado */}
-        {!remoteActive && (
-          <div className="px-3.5 py-2 bg-amber-500/10 border-b border-amber-500/25 flex items-center justify-between gap-2 text-[11px] text-amber-200 shrink-0">
-            <span className="flex items-center gap-1.5">
-              <Wifi size={12} /> Activa WiFi para chatear con celulares y tablets.
-            </span>
-            {onOpenRemoteSettings && (
-              <button
-                type="button"
-                onClick={onOpenRemoteSettings}
-                className="px-2 py-0.5 rounded bg-amber-500/25 hover:bg-amber-500/35 font-bold text-amber-100 transition shrink-0"
-              >
-                Activar
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Selector de área / canal */}
-        <div className="grid grid-cols-3 gap-1 p-2 border-b border-white/[0.06] bg-zinc-950/50 shrink-0">
-          {Object.entries(CHANNEL_LABELS).map(([id, meta]) => {
-            const Icon = meta.icon;
-            const active = chatChannel === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setChatChannel(id)}
-                className={`inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-[11px] font-bold transition ${
-                  active
-                    ? 'bg-emerald-600 text-white shadow'
-                    : 'bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800'
-                }`}
-              >
-                <Icon size={12} /> {meta.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Mensajes rápidos de 1 toque */}
-        <div className="px-3 py-2 border-b border-white/[0.06] flex flex-wrap gap-1 shrink-0 bg-zinc-950/30">
-          {(QUICK_CUES[chatChannel] || QUICK_CUES.todos).map((cue) => (
-            <button
-              key={cue}
-              type="button"
-              onClick={() => enviarMensajeChat(cue)}
-              className="px-2 py-0.5 rounded-full bg-white/[0.05] hover:bg-emerald-500/20 border border-white/[0.08] hover:border-emerald-500/40 text-[10px] text-zinc-300 hover:text-emerald-200 transition"
-            >
-              {cue}
-            </button>
-          ))}
-        </div>
-
-        {/* Feed de mensajes */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar">
-          {mensajesVisibles.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-center text-zinc-500 px-4">
-              <MessageSquare size={26} className="opacity-25 mb-2" />
-              <p className="text-xs font-medium text-zinc-400">Sin mensajes en este canal</p>
-              <p className="text-[11px] text-zinc-500 mt-1">
-                Escribe un aviso abajo o usa los botones rápidos para comunicarte con músicos, director o pastor sin interrumpir el culto.
-              </p>
-            </div>
-          ) : (
-            mensajesVisibles.map((m) => {
-              const isBooth = m.fromRole === 'cabina';
-              const chTag = CHANNEL_LABELS[m.channel]?.label || 'Todos';
-              return (
-                <div
-                  key={m.id}
-                  className={`flex flex-col ${isBooth ? 'items-end' : 'items-start'}`}
-                >
-                  <div
-                    className={`max-w-[88%] rounded-xl px-3 py-2 text-xs space-y-1 ${
-                      isBooth
-                        ? 'bg-emerald-600/25 border border-emerald-500/35 text-emerald-50'
-                        : 'bg-zinc-800/90 border border-white/[0.08] text-zinc-100'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 text-[10px] opacity-75">
-                      <span className="font-bold">{m.from}</span>
-                      <span className="px-1.5 py-0.2 rounded bg-black/30 uppercase">{chTag}</span>
-                      <span className="ml-auto font-mono">{m.hora}</span>
-                    </div>
-                    <div className="leading-relaxed break-words">{m.text}</div>
-                  </div>
-                </div>
-              );
-            })
-          )}
-          <div ref={chatEndRef} />
-        </div>
-
-        {/* Barra de envío */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            enviarMensajeChat();
-          }}
-          className="p-2.5 border-t border-white/[0.08] bg-zinc-950/60 flex gap-2 shrink-0"
-        >
-          <input
-            value={chatInput}
-            onChange={(e) => setChatInput(e.target.value)}
-            placeholder={`Mensaje a ${CHANNEL_LABELS[chatChannel]?.label || 'Todos'}...`}
-            className="flex-1 h-9 bg-zinc-900 border border-zinc-700 rounded-xl px-3 text-xs text-white placeholder-zinc-500 outline-none focus:border-emerald-500"
-          />
-          <button
-            type="submit"
-            disabled={!chatInput.trim()}
-            className="px-3.5 h-9 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1 transition disabled:opacity-40"
-          >
-            <Send size={13} />
-          </button>
-        </form>
-      </div>
+      )}
     </div>
   );
 }

@@ -23,12 +23,31 @@ export function encodeMediaFilename(filename = '') {
   );
 }
 
+export function extractYouTubeId(input = '') {
+  const s = String(input || '').trim();
+  if (!s) return null;
+  if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+  const m =
+    s.match(/(?:youtube\.com\/watch\?[^#]*v=|youtu\.be\/|youtube\.com\/shorts\/|youtube\.com\/embed\/|youtube-nocookie\.com\/embed\/|youtube:\/\/)([A-Za-z0-9_-]{11})/i);
+  return m ? m[1] : null;
+}
+
+export function buildYouTubeFondo(videoIdOrUrl, { muted = true, darkVeil = false } = {}) {
+  const id = extractYouTubeId(videoIdOrUrl);
+  if (!id) return '';
+  const url = `youtube://${id}?mute=${muted ? 1 : 0}`;
+  return darkVeil
+    ? `linear-gradient(rgba(0,0,0,0.48), rgba(0,0,0,0.58)), url('${url}')`
+    : `url('${url}')`;
+}
+
 /**
  * Extrae información estructurada del campo `fondo` del store.
  * Soporta:
  *   - Color sólido o gradiente CSS: "#05090b", "linear-gradient(...)"
  *   - Imagen/video como fondo de letra: "linear-gradient(rgba(0,0,0,0.55), ...), url('iclvd-img://local/foto%20(2).jpg')"
  *   - Imagen/video proyectado solo: "url('iclvd-img://local/foto.jpg')"
+ *   - Video de YouTube: "url('youtube://VIDEO_ID?mute=0')" o con velo oscuro
  */
 export function parseFondo(fondo) {
   const raw = String(fondo || '').trim();
@@ -38,6 +57,21 @@ export function parseFondo(fondo) {
     raw.match(/url\(\s*([^)\s]+)\s*\)/i);
 
   if (!urlMatch || !urlMatch[1]) {
+    // También permitir youtube:// directo sin url(...)
+    if (/^youtube:\/\//i.test(raw)) {
+      const ytId = extractYouTubeId(raw);
+      if (ytId) {
+        const muted = !/[?&]mute=0\b/i.test(raw);
+        return {
+          kind: 'youtube',
+          youtubeId: ytId,
+          muted,
+          cssBackground: '#000000',
+          mediaUrl: raw,
+          hasDarkVeil: false,
+        };
+      }
+    }
     return {
       kind: 'solid',
       cssBackground: raw || '#05090b',
@@ -48,6 +82,22 @@ export function parseFondo(fondo) {
 
   const mediaUrl = urlMatch[1].trim();
   const hasDarkVeil = /linear-gradient\s*\(\s*rgba\(\s*0\s*,\s*0\s*,\s*0/i.test(raw);
+
+  if (/^youtube:\/\//i.test(mediaUrl) || /(?:youtube\.com|youtu\.be)/i.test(mediaUrl)) {
+    const ytId = extractYouTubeId(mediaUrl);
+    if (ytId) {
+      const muted = !/[?&]mute=0\b/i.test(mediaUrl);
+      return {
+        kind: 'youtube',
+        youtubeId: ytId,
+        muted,
+        cssBackground: '#000000',
+        mediaUrl,
+        hasDarkVeil,
+      };
+    }
+  }
+
   const kind = isVideoUrl(mediaUrl) ? 'video' : 'image';
 
   return {

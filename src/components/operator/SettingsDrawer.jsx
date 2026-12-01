@@ -9,7 +9,7 @@ import { AMBIENT_PRESETS } from '../AmbientBackground';
 import { FUENTES, TRANSICIONES_PROYECTOR } from '../../utils/songUtils';
 
 const PAYPAL_URL = 'https://www.paypal.com/donate/?hosted_button_id=REEMPLAZAR_AQUI';
-const WEBSITE_URL = 'https://diazguifforfdy.github.io/vision-iclvd/';
+const WEBSITE_URL = 'https://vision-iclvd.vercel.app/';
 const WHATSAPP_COMMUNITY_URL = 'https://chat.whatsapp.com/Hb0SN4NYKJA4rhl8GTOTOX';
 
 function abrirEnlaceExterno(url) {
@@ -149,11 +149,11 @@ export default function SettingsDrawer({
       {/* ================= TAB 1: ESTILOS Y PANTALLA (VERTICAL ORDENADO) ================= */}
       {settingsTab === 'estilos' && (
         <div className="flex-1 p-4 space-y-4 overflow-y-auto custom-scrollbar">
-          {/* Bloque 1: Ambiente y Animación */}
+          {/* Bloque 1: Animación de entrada y barra inferior (los Ambientes están en Multimedia) */}
           <div className="p-3.5 rounded-xl bg-zinc-900/60 border border-white/[0.07] space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
-                <Sparkles size={13} /> Ambiente &amp; Animación
+                <Sparkles size={13} /> Animación &amp; Pantalla
               </span>
               <button
                 type="button"
@@ -164,25 +164,8 @@ export default function SettingsDrawer({
                 <RefreshCw size={11} /> Restablecer
               </button>
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {AMBIENT_PRESETS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => aplicarAmbiente(p.id)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] transition ${
-                    ambientePreset === p.id
-                      ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-200 font-semibold'
-                      : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white hover:bg-white/[0.07]'
-                  }`}
-                >
-                  <span className="w-2.5 h-2.5 rounded-full border border-white/25 shrink-0" style={{ background: p.swatch }} />
-                  {p.nombre}
-                </button>
-              ))}
-            </div>
 
-            <div className="grid grid-cols-1 gap-2 pt-1 border-t border-white/[0.06]">
+            <div className="grid grid-cols-1 gap-2">
               <label className="flex flex-col gap-1 text-[11px] text-zinc-400">
                 <span className="font-semibold text-zinc-300">Animación de entrada de letra</span>
                 <select
@@ -558,6 +541,29 @@ export default function SettingsDrawer({
                         </button>
                       </div>
                     </div>
+
+                    {/* Enlace 4: Salida Transparente OBS / ManyCam / Zoom (/stream-overlay) */}
+                    {remoteStatus.streamOverlayUrl && (
+                      <div className="bg-zinc-800/40 border border-indigo-500/25 rounded-xl p-3.5 flex flex-col gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-300">
+                          🎥 Transmisión Transparente (OBS / ManyCam / Zoom)
+                        </span>
+                        <p className="text-[11px] text-zinc-400 leading-snug">
+                          Agrégala como <strong className="text-zinc-200">Browser Source (1920×1080)</strong> para proyectar subtítulos transparentes sobre tus cámaras.
+                        </p>
+                        <div className="w-full flex items-center gap-1.5 bg-zinc-950 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs font-mono text-indigo-200">
+                          <span className="truncate flex-1">{remoteStatus.streamOverlayUrl}</span>
+                          <button
+                            type="button"
+                            onClick={() => copyText('overlay', remoteStatus.streamOverlayUrl)}
+                            className="text-zinc-400 hover:text-white shrink-0"
+                            title="Copiar enlace /stream-overlay"
+                          >
+                            {copiedKey === 'overlay' ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Dispositivos conectados en tiempo real */}

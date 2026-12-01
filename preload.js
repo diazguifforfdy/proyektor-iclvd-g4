@@ -26,17 +26,21 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveSongs: (payload) => ipcRenderer.invoke('songs/save', payload),
   fetchYoutubeLyrics: (urlOrTitle) => ipcRenderer.invoke('songs/fetch-youtube-lyrics', urlOrTitle),
 
-  // ---------- Imágenes y Videos (persistencia real en disco + buscador online) ----------
+  // ---------- Imágenes y Videos (persistencia real en disco + buscador online + papelera) ----------
   openImageDialog: (opts) => ipcRenderer.invoke('images/open-dialog', opts),
   importMediaPaths: (payload) => ipcRenderer.invoke('images/import-paths', payload),
   listImages: () => ipcRenderer.invoke('images/list'),
   updateImageMetadata: (metadata) => ipcRenderer.invoke('images/update-metadata', metadata),
+  trashImage: (filename) => ipcRenderer.invoke('images/trash', filename),
+  restoreImage: (filename) => ipcRenderer.invoke('images/restore', filename),
+  emptyImageTrash: () => ipcRenderer.invoke('images/empty-trash'),
+  moveImageCategory: (payload) => ipcRenderer.invoke('images/move-category', payload),
   deleteImage: (filename) => ipcRenderer.invoke('images/delete', filename),
   generateImage: (payload) => ipcRenderer.invoke('images/generate', payload),
   searchOnlineMedia: (query) => ipcRenderer.invoke('images/search-online', query),
   downloadOnlineMedia: (payload) => ipcRenderer.invoke('images/download-online', payload),
 
-  // ---------- Exportación de Resumen del Culto en PDF ----------
+  // ---------- Exportación de Resumen del Culto y Peticiones en PDF ----------
   exportServicePdf: (payload) => ipcRenderer.invoke('report/export-pdf', payload),
 
   // ---------- Abrir enlaces externos en el navegador ----------
@@ -51,7 +55,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setProjectorAlwaysOnTop: (flag) => ipcRenderer.invoke('projector:set-always-on-top', flag),
   onProjectorState: (callback) => onChannel('projector:state', callback),
 
-  // ---------- Control Remoto WiFi, Stage Display & Chat Interno por Áreas ----------
+  // ---------- Control Remoto WiFi, Stage Display, Chat Interno & Peticiones ----------
   remote: {
     start: (opts) => ipcRenderer.invoke('remote:start', opts),
     stop: () => ipcRenderer.invoke('remote:stop'),
@@ -64,14 +68,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getChatHistory: () => ipcRenderer.invoke('remote:chat-history'),
     clearChat: () => ipcRenderer.invoke('remote:chat-clear'),
     onChatMessage: (callback) => onChannel('remote:chat-message', callback),
+    getPrayers: () => ipcRenderer.invoke('remote:prayers-list'),
+    addPrayer: (payload) => ipcRenderer.invoke('remote:prayer-add', payload),
+    updatePrayer: (payload) => ipcRenderer.invoke('remote:prayer-update', payload),
+    clearPrayers: () => ipcRenderer.invoke('remote:prayers-clear'),
+    onPrayer: (callback) => onChannel('remote:prayer', callback),
   },
 
   // ---------- Biblia bilingüe (inglés offline) ----------
   loadEnglishBible: () => ipcRenderer.invoke('bible/load-english'),
   importEnglishBible: () => ipcRenderer.invoke('bible/import-english'),
 
-  // ---------- Asistente de audio (transcripción Whisper local/nube sin CORS) ----------
+  // ---------- Asistente de audio y Grabadora del Culto por Partes ----------
   transcribeAudio: (payload) => ipcRenderer.invoke('audio/transcribe', payload),
+  saveAudioRecording: (payload) => ipcRenderer.invoke('audio/save-recording', payload),
 
   // ---------- Portabilidad: exportar/importar Lista de Culto y respaldos ----------
   saveSetlist: (data) => ipcRenderer.invoke('setlist/save', data),

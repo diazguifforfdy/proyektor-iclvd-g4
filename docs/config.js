@@ -11,12 +11,12 @@ window.VISION_CONFIG = {
 
   // Versión de respaldo si GitHub API alcanza límite de consultas en la red del visitante
   fallbackRelease: {
-    tag: 'v1.5.0',
-    name: 'Vision ICLVD v1.5.0 — Multiplataforma, Folletos Únicos, Ajustes Verticales, Intercom WiFi, YouTube/WhatsApp y Modo Estudio',
+    tag: 'v1.6.0',
+    name: 'Vision ICLVD v1.6.0 — Multimedia Pro (Pixabay + YouTube + Papelera), Peticiones A4, Grabadora y Lower Thirds OBS',
     date: '2026-12-01',
     sizeMB: '150.0 MB',
     downloadUrl:
-      'https://github.com/diazguifforfdy/vision-iclvd/releases/latest/download/Vision-ICLVD-Setup-1.5.0.exe',
+      'https://github.com/diazguifforfdy/vision-iclvd/releases/latest/download/Vision-ICLVD-Setup-1.6.0.exe',
     releaseUrl:
       'https://github.com/diazguifforfdy/vision-iclvd/releases/latest',
   },
@@ -69,13 +69,13 @@ window.VISION_CONFIG = {
       category: 'Palabra y Mensajes',
       duration: '2 min',
       level: 'Básico',
-      title: 'Búsqueda instantánea en 1.396 Mensajes y Biblia Bilingüe',
+      title: 'Búsqueda instantánea en 1.183 Mensajes y Biblia Bilingüe',
       summary:
-        'Encuentra cualquier cita bíblica o párrafo de los 1.396 mensajes en milisegundos sin conexión a Internet y proyéctalo con estilo limpio.',
+        'Encuentra cualquier cita bíblica o párrafo de los 1.183 mensajes únicos en milisegundos sin conexión a Internet y proyéctalo con estilo limpio.',
       videoEmbedUrl: '',
       steps: [
         'Abre la pestaña «Biblia» para buscar por libro, capítulo y versículo (ejemplo: Juan 3:16) o por palabras clave.',
-        'Cambia a la pestaña «Mensajes» y escribe cualquier frase exacta o tema en el buscador FTS5: los resultados aparecen al instante sobre los ~220.000 párrafos locales.',
+        'Cambia a la pestaña «Mensajes» y escribe cualquier frase exacta o tema en el buscador FTS5: los resultados aparecen al instante sobre los ~178.000 párrafos locales.',
         'Haz clic en el versículo o párrafo deseado para enviarlo a la pantalla del proyector o agrégalo a la Lista de Culto para tenerlo preparado.',
       ],
     },

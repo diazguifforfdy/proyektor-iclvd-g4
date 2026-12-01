@@ -57,7 +57,7 @@ const STEPS = [
         desc: 'Navega por libro, capítulo y versículo o activa «Bilingüe ES + EN» para proyectar español arriba e inglés debajo.',
       },
       {
-        title: '1.396 Mensajes indexados offline (FTS5)',
+        title: '1.183 Mensajes únicos indexados offline (FTS5)',
         desc: 'Escribe cualquier palabra o frase exacta en la pestaña Mensajes para encontrar párrafos al instante sin conexión a Internet.',
       },
     ],
@@ -102,7 +102,7 @@ const STEPS = [
       },
       {
         title: 'Portal del Pastor (/pastor)',
-        desc: 'El predicador puede buscar versículos o citas de los 1.396 mensajes desde su laptop y enviarlos directo a tu Lista de Culto.',
+        desc: 'El predicador puede buscar versículos o citas de los 1.183 mensajes desde su laptop y enviarlos directo a tu Lista de Culto.',
       },
     ],
   },

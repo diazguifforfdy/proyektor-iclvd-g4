@@ -149,20 +149,25 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
     return lista.filter((m) => m.fuente === fuenteFiltro);
   }, [lista, fuenteFiltro]);
 
-  // Paginación de 50 en 50 (idéntica a Alabanzas) para fluidez instantánea sin sobrecargar el DOM
-  const PAGE_SIZE = 50;
-  const [paginaMensajes, setPaginaMensajes] = useState(1);
-  const totalPaginas = Math.max(1, Math.ceil(listaFiltrada.length / PAGE_SIZE));
-  const paginaSegura = Math.min(paginaMensajes, totalPaginas);
+  // Scroll infinito progresivo de 50 en 50 (mismo comportamiento fluido que Alabanzas, sin botones de página)
+  const PAGE_STEP = 50;
+  const [visibleCount, setVisibleCount] = useState(PAGE_STEP);
 
   useEffect(() => {
-    setPaginaMensajes(1);
+    setVisibleCount(PAGE_STEP);
   }, [anio, fuenteFiltro, termino]);
 
-  const listaPaginada = useMemo(() => {
-    const start = (paginaSegura - 1) * PAGE_SIZE;
-    return listaFiltrada.slice(start, start + PAGE_SIZE);
-  }, [listaFiltrada, paginaSegura]);
+  const listaVisible = useMemo(
+    () => listaFiltrada.slice(0, visibleCount),
+    [listaFiltrada, visibleCount]
+  );
+
+  const handleListScroll = useCallback((e) => {
+    const el = e.currentTarget;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 260) {
+      setVisibleCount((prev) => (prev < listaFiltrada.length ? prev + PAGE_STEP : prev));
+    }
+  }, [listaFiltrada.length]);
 
   // Aplana párrafos + sub-diapositivas en una lista de "slides"
   const diapositivas = useMemo(() => {
@@ -324,12 +329,40 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
       {/* (b) Resultados / lista + (c) Lector */}
       <div className="flex-1 flex overflow-hidden min-w-0">
         <aside style={{ width: listWidth }} className="shrink-0 bg-zinc-900/30 border-r border-zinc-800 flex flex-col">
-          <div className="p-4 border-b border-zinc-800">
-            <h3 className="text-xs font-bold text-zinc-500 uppercase tracking-widest">
-              {termino.trim() ? `Resultados (${resultados.length})` : `Mensajes ${anio || '— todos'} (${listaFiltrada.length})`}
-            </h3>
+          <div className="px-4 pt-3 pb-2.5 border-b border-zinc-800 space-y-2">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-widest">
+                {termino.trim() ? `Resultados (${resultados.length})` : `Folletos ${anio || 'únicos'} (${listaFiltrada.length})`}
+              </h3>
+              {!termino.trim() && listaVisible.length < listaFiltrada.length && (
+                <span className="text-[10px] font-mono text-zinc-500">
+                  {listaVisible.length}/{listaFiltrada.length}
+                </span>
+              )}
+            </div>
+            {!termino.trim() && (
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
+                {['', '1947', '1951', '1954', '1957', '1960', '1962', '1963', '1964', '1965'].map((y) => (
+                  <button
+                    key={y || 'all'}
+                    type="button"
+                    onClick={() => setAnio(y)}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold transition shrink-0 ${
+                      String(anio) === y
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-zinc-800/80 text-zinc-400 hover:text-white hover:bg-zinc-700'
+                    }`}
+                  >
+                    {y ? `'${y.slice(2)}` : 'Todos'}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-          <div className="flex-1 overflow-y-auto p-2 custom-scrollbar space-y-1">
+          <div
+            onScroll={handleListScroll}
+            className="flex-1 overflow-y-auto p-2 custom-scrollbar space-y-1"
+          >
             {error && (
               <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-red-200 text-xs space-y-3">
                 <div className="font-semibold text-red-300">Base de Mensajes no disponible</div>
@@ -384,50 +417,34 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
               ) : listaFiltrada.length === 0 ? (
                 <div className="text-xs text-zinc-500 italic p-4">No hay mensajes en este año.</div>
               ) : (
-                listaPaginada.map((m) => (
-                  <button
-                    key={m.id}
-                    onClick={() => abrirMensaje(m.id)}
-                    className={`w-full text-left p-2.5 rounded-xl transition ${
-                      abierto?.mensaje?.id === m.id
-                        ? 'bg-emerald-500/15 border border-emerald-500/35'
-                        : 'hover:bg-zinc-800 border border-transparent'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] text-emerald-300/80 shrink-0 font-mono">{m.codigo || '—'}</span>
-                      <span className="text-xs font-semibold text-white truncate">{m.titulo || '(sin título)'}</span>
-                      {m.fuente && <span className="ml-auto text-[9px] font-bold uppercase tracking-wide bg-zinc-800 text-zinc-400 rounded px-1.5 py-0.5 shrink-0">{m.fuente}</span>}
+                <>
+                  {listaVisible.map((m) => (
+                    <button
+                      key={m.id}
+                      onClick={() => abrirMensaje(m.id)}
+                      className={`w-full text-left p-2.5 rounded-xl transition ${
+                        abierto?.mensaje?.id === m.id
+                          ? 'bg-emerald-500/15 border border-emerald-500/35'
+                          : 'hover:bg-zinc-800 border border-transparent'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] text-emerald-300/80 shrink-0 font-mono">{m.codigo || '—'}</span>
+                        <span className="text-xs font-semibold text-white truncate">{m.titulo || '(sin título)'}</span>
+                        {m.fuente && <span className="ml-auto text-[9px] font-bold uppercase tracking-wide bg-zinc-800 text-zinc-400 rounded px-1.5 py-0.5 shrink-0">{m.fuente}</span>}
+                      </div>
+                      <div className="text-[11px] text-zinc-500 mt-0.5 truncate">{m.fecha}{m.lugar ? ' · ' + m.lugar : ''}</div>
+                    </button>
+                  ))}
+                  {listaVisible.length < listaFiltrada.length && (
+                    <div className="py-3 text-center text-[11px] text-zinc-500">
+                      Desliza para cargar 50 folletos más… ({listaVisible.length} de {listaFiltrada.length})
                     </div>
-                    <div className="text-[11px] text-zinc-500 mt-0.5 truncate">{m.fecha}{m.lugar ? ' · ' + m.lugar : ''}</div>
-                  </button>
-                ))
+                  )}
+                </>
               )
             )}
           </div>
-          {!termino.trim() && totalPaginas > 1 && (
-            <div className="px-3 py-2 border-t border-zinc-800 bg-zinc-950/60 flex items-center justify-between gap-2 text-xs shrink-0">
-              <button
-                type="button"
-                disabled={paginaSegura <= 1}
-                onClick={() => setPaginaMensajes((p) => Math.max(1, p - 1))}
-                className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold disabled:opacity-35 transition"
-              >
-                ← Anterior
-              </button>
-              <span className="text-[11px] text-zinc-400 font-mono tabular-nums">
-                Pág. {paginaSegura} / {totalPaginas}
-              </span>
-              <button
-                type="button"
-                disabled={paginaSegura >= totalPaginas}
-                onClick={() => setPaginaMensajes((p) => Math.min(totalPaginas, p + 1))}
-                className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold disabled:opacity-35 transition"
-              >
-                Siguiente →
-              </button>
-            </div>
-          )}
         </aside>
         <div onMouseDown={onListSplitterDown} className="w-1.5 shrink-0 cursor-col-resize bg-zinc-800/60 hover:bg-blue-500/60 transition-colors" title="Arrastrar para ajustar" />
 

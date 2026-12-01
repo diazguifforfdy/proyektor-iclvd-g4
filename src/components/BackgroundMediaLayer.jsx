@@ -57,7 +57,21 @@ export default function BackgroundMediaLayer({
 
   return (
     <div className="absolute inset-0 bg-black pointer-events-none overflow-hidden">
-      {parsed.kind === 'video' ? (
+      {parsed.kind === 'youtube' && parsed.youtubeId ? (
+        <iframe
+          key={`yt-${parsed.youtubeId}-${preview ? 'prev' : parsed.muted ? 'm1' : 'm0'}`}
+          src={`https://www.youtube-nocookie.com/embed/${parsed.youtubeId}?autoplay=1&mute=${preview || parsed.muted ? 1 : 0}&controls=0&rel=0&modestbranding=1&playsinline=1&loop=1&playlist=${parsed.youtubeId}`}
+          title="Video de YouTube en Proyección"
+          allow="autoplay; encrypted-media; picture-in-picture"
+          referrerPolicy="strict-origin-when-cross-origin"
+          className="absolute inset-0 w-full h-full border-0"
+          style={
+            parsed.muted
+              ? { transform: 'scale(1.06)', pointerEvents: 'none' }
+              : { pointerEvents: preview ? 'none' : 'auto' }
+          }
+        />
+      ) : parsed.kind === 'video' ? (
         <>
           {isSmartBlur && (
             <video

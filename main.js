@@ -366,7 +366,15 @@ ipcMain.on('update-projector', (_event, data) => {
   }
 });
 
-async function copyMediaPathsIntoLibrary(filePaths = [], category = 'Papelería') {
+function normalizeMediaCategory(cat, isVideo = false) {
+  const c = String(cat || '').trim();
+  if (!c || c === 'Papelería' || c === 'Todas' || c === 'Todas las imágenes' || c === '🎨 Fondos Sólidos') {
+    return isVideo ? 'Videos en Bucle' : 'General';
+  }
+  return c;
+}
+
+async function copyMediaPathsIntoLibrary(filePaths = [], category = 'General') {
   const metadata = (() => {
     try { return JSON.parse(fs.readFileSync(metadataFile, 'utf8')) || []; } catch { return []; }
   })();
@@ -384,8 +392,9 @@ async function copyMediaPathsIntoLibrary(filePaths = [], category = 'Papelería'
       const entry = {
         filename: unique,
         path: dest,
-        category: category || (isVideo ? 'Videos en Bucle' : 'Papelería'),
+        category: normalizeMediaCategory(category, isVideo),
         kind: isVideo ? 'video' : 'image',
+        trashed: false,
         tags: [],
       };
       metadata.unshift(entry);
@@ -400,7 +409,7 @@ async function copyMediaPathsIntoLibrary(filePaths = [], category = 'Papelería'
 }
 
 ipcMain.handle('images/open-dialog', async (_event, opts) => {
-  const category = (opts && typeof opts === 'object' && opts.category) || 'Papelería';
+  const category = (opts && typeof opts === 'object' && opts.category) || 'General';
   const res = await dialog.showOpenDialog({
     properties: ['openFile', 'multiSelections'],
     filters: [
@@ -418,7 +427,7 @@ ipcMain.handle('images/open-dialog', async (_event, opts) => {
 ipcMain.handle('images/import-paths', async (_event, payload) => {
   try {
     const filePaths = Array.isArray(payload?.paths) ? payload.paths : [];
-    const category = payload?.category || 'Papelería';
+    const category = payload?.category || 'General';
     if (!filePaths.length) return { ok: false, metadata: [], added: [] };
     const { metadata, added } = await copyMediaPathsIntoLibrary(filePaths, category);
     return { ok: true, metadata, added };
@@ -585,10 +594,96 @@ async function searchNasaImages(query) {
     .filter(Boolean);
 }
 
-// Búsqueda resiliente de fondos panorámicos HD libres de derechos
-// Cascada: Wikimedia Commons + Openverse (con relajación de términos) + NASA Public Domain
-ipcMain.handle('images/search-online', async (_event, rawQuery) => {
-  const original = String(rawQuery || '').trim();
+async function searchPixabayImages(query, apiKey) {
+  const key = String(apiKey || '').trim();
+  if (!key) return [];
+  const url =
+    `https://pixabay.com/api/?key=${encodeURIComponent(key)}&q=${encodeURIComponent(query)}` +
+    `&image_type=photo&orientation=horizontal&safesearch=true&per_page=24`;
+  const data = await fetchJsonWithTimeout(url, { 'User-Agent': 'Vision-ICLVD/1.6' });
+  const hits = Array.isArray(data?.hits) ? data.hits : [];
+  return hits
+    .filter((h) => h && (h.largeImageURL || h.webformatURL))
+    .map((h) => ({
+      id: `px-${h.id}`,
+      title: String(h.tags || 'Pixabay HD').split(',').slice(0, 3).join(' · ').slice(0, 80),
+      url: h.largeImageURL || h.webformatURL,
+      thumbnail: h.webformatURL || h.previewURL,
+      width: Number(h.imageWidth) || 1920,
+      height: Number(h.imageHeight) || 1080,
+      creator: h.user ? `Pixabay · ${h.user}` : 'Pixabay',
+      source: 'pixabay',
+      kind: 'image',
+    }));
+}
+
+async function searchPixabayVideos(query, apiKey) {
+  const key = String(apiKey || '').trim();
+  if (!key) return [];
+  const url =
+    `https://pixabay.com/api/videos/?key=${encodeURIComponent(key)}&q=${encodeURIComponent(query)}` +
+    `&safesearch=true&per_page=20`;
+  const data = await fetchJsonWithTimeout(url, { 'User-Agent': 'Vision-ICLVD/1.6' });
+  const hits = Array.isArray(data?.hits) ? data.hits : [];
+  return hits
+    .map((h) => {
+      const vid = h?.videos?.medium || h?.videos?.small || h?.videos?.large;
+      if (!vid || !vid.url) return null;
+      return {
+        id: `pxv-${h.id}`,
+        title: String(h.tags || 'Video Pixabay').split(',').slice(0, 3).join(' · ').slice(0, 80),
+        url: vid.url,
+        thumbnail: vid.thumbnail || `https://i.vimeocdn.com/video/${h.picture_id}_640x360.jpg`,
+        width: Number(vid.width) || 1280,
+        height: Number(vid.height) || 720,
+        duration: Number(h.duration) || 0,
+        creator: h.user ? `Pixabay Video · ${h.user}` : 'Pixabay Video',
+        source: 'pixabay-video',
+        kind: 'video',
+      };
+    })
+    .filter(Boolean);
+}
+
+async function searchWikimediaVideos(query) {
+  const wikiUrl =
+    `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6` +
+    `&gsrsearch=${encodeURIComponent(`${query} filetype:video`)}&gsrlimit=20` +
+    `&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=640&format=json`;
+  const data = await fetchJsonWithTimeout(
+    wikiUrl,
+    { 'User-Agent': 'Vision-ICLVD/1.6 (https://github.com/diazguifforfdy/vision-iclvd)' }
+  );
+  const pages = Object.values(data?.query?.pages || {});
+  return pages
+    .map((p) => {
+      const info = p?.imageinfo?.[0];
+      if (!info || !info.url) return null;
+      const isVid = /\.(mp4|webm)$/i.test(info.url) || /^video\/(mp4|webm)/i.test(info.mime || '');
+      if (!isVid) return null;
+      return {
+        id: `wikiv-${p.pageid}`,
+        title: String(p.title || '').replace(/^File:/i, '').replace(/\.[^.]+$/, '').replace(/_/g, ' ').slice(0, 80),
+        url: info.url,
+        thumbnail: info.thumburl || '',
+        width: Number(info.width) || 1280,
+        height: Number(info.height) || 720,
+        creator: 'Wikimedia Commons Video',
+        source: 'wikimedia-video',
+        kind: 'video',
+      };
+    })
+    .filter(Boolean);
+}
+
+// Búsqueda resiliente de fondos panorámicos HD y videos en bucle libres de derechos
+// Soporta Pixabay (opcional con API key gratuita), Openverse, Wikimedia Commons y NASA Public Domain
+ipcMain.handle('images/search-online', async (_event, rawPayload) => {
+  const isObj = rawPayload && typeof rawPayload === 'object';
+  const original = String(isObj ? rawPayload.query : rawPayload || '').trim();
+  const mediaType = isObj && rawPayload.type === 'video' ? 'video' : 'image';
+  const pixabayKey = isObj ? String(rawPayload.pixabayKey || process.env.PIXABAY_API_KEY || '').trim() : String(process.env.PIXABAY_API_KEY || '').trim();
+
   if (!original) return { items: [] };
 
   const normalized = normalizeOnlineQuery(original);
@@ -608,20 +703,49 @@ ipcMain.handle('images/search-online', async (_event, rawQuery) => {
   };
 
   try {
-    // Intento 1: Wikimedia Commons + Openverse en paralelo con consulta traducida
-    const [wiki1, ov1] = await Promise.all([
+    if (mediaType === 'video') {
+      const [pxVids, wikiVids] = await Promise.all([
+        pixabayKey ? searchPixabayVideos(shortQuery, pixabayKey) : Promise.resolve([]),
+        searchWikimediaVideos(shortQuery),
+      ]);
+      appendUnique(pxVids);
+      appendUnique(wikiVids);
+      if (collected.length < 4 && primaryWord !== shortQuery) {
+        const [px2, w2] = await Promise.all([
+          pixabayKey ? searchPixabayVideos(primaryWord, pixabayKey) : Promise.resolve([]),
+          searchWikimediaVideos(primaryWord),
+        ]);
+        appendUnique(px2);
+        appendUnique(w2);
+      }
+      if (collected.length === 0) {
+        const fallback = await searchWikimediaVideos('clouds sky timelapse');
+        appendUnique(fallback);
+      }
+      return {
+        items: collected.slice(0, 24),
+        pixabayActive: Boolean(pixabayKey),
+      };
+    }
+
+    // Modo imágenes: Pixabay (si hay clave) + Openverse + Wikimedia Commons en paralelo
+    const [px1, wiki1, ov1] = await Promise.all([
+      pixabayKey ? searchPixabayImages(shortQuery, pixabayKey) : Promise.resolve([]),
       searchWikimediaCommons(shortQuery),
       searchOpenverse(shortQuery, false),
     ]);
+    appendUnique(px1);
     appendUnique(ov1);
     appendUnique(wiki1);
 
     // Intento 2 (relajación automática): si hubo pocos resultados, buscar por palabra clave principal
     if (collected.length < 6 && primaryWord !== shortQuery) {
-      const [wiki2, ov2] = await Promise.all([
+      const [px2, wiki2, ov2] = await Promise.all([
+        pixabayKey ? searchPixabayImages(primaryWord, pixabayKey) : Promise.resolve([]),
         searchWikimediaCommons(primaryWord),
         searchOpenverse(primaryWord, false),
       ]);
+      appendUnique(px2);
       appendUnique(wiki2);
       appendUnique(ov2);
     }
@@ -641,7 +765,7 @@ ipcMain.handle('images/search-online', async (_event, rawQuery) => {
     if (collected.length === 0) {
       return { items: [], error: 'No se pudo conectar al catálogo de imágenes. Verifica tu conexión a Internet.' };
     }
-    return { items: collected.slice(0, 24) };
+    return { items: collected.slice(0, 24), pixabayActive: Boolean(pixabayKey) };
   } catch (err) {
     return { items: [], error: 'Sin conexión a internet o servicio de imágenes no disponible.' };
   }
@@ -650,8 +774,9 @@ ipcMain.handle('images/search-online', async (_event, rawQuery) => {
 ipcMain.handle('images/download-online', async (_event, payload) => {
   try {
     const imgUrl = String(payload?.url || '');
-    if (!/^https?:\/\//i.test(imgUrl)) return { error: 'URL de imagen inválida.' };
-    const category = String(payload?.category || 'Fondos Online');
+    if (!/^https?:\/\//i.test(imgUrl)) return { error: 'URL de archivo inválida.' };
+    const isRequestedVideo = payload?.kind === 'video' || /\.(mp4|webm)(\?|$)/i.test(imgUrl);
+    const category = normalizeMediaCategory(payload?.category || (isRequestedVideo ? 'Videos en Bucle' : 'General'), isRequestedVideo);
     const titleSlug = String(payload?.title || 'fondo')
       .toLowerCase()
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -660,16 +785,25 @@ ipcMain.handle('images/download-online', async (_event, payload) => {
       .slice(0, 36) || 'fondo';
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20000);
+    const timer = setTimeout(() => controller.abort(), isRequestedVideo ? 45000 : 22000);
     const resp = await fetch(imgUrl, {
-      headers: { 'User-Agent': 'Vision-ICLVD/1.3' },
+      headers: { 'User-Agent': 'Vision-ICLVD/1.6' },
       signal: controller.signal,
     });
     clearTimeout(timer);
-    if (!resp.ok) return { error: `HTTP ${resp.status} al descargar la imagen.` };
+    if (!resp.ok) return { error: `HTTP ${resp.status} al descargar el recurso.` };
 
     const ct = (resp.headers.get('content-type') || '').toLowerCase();
-    const ext = ct.includes('png') ? '.png' : ct.includes('webp') ? '.webp' : '.jpg';
+    const isVideo = isRequestedVideo || ct.includes('video/');
+    let ext = '.jpg';
+    if (isVideo) {
+      ext = ct.includes('webm') || /\.webm(\?|$)/i.test(imgUrl) ? '.webm' : '.mp4';
+    } else if (ct.includes('png')) {
+      ext = '.png';
+    } else if (ct.includes('webp')) {
+      ext = '.webp';
+    }
+
     const buf = Buffer.from(await resp.arrayBuffer());
     if (buf.length < 2048) return { error: 'El archivo descargado parece estar vacío o dañado.' };
 
@@ -684,10 +818,11 @@ ipcMain.handle('images/download-online', async (_event, payload) => {
       filename,
       path: dest,
       category,
-      kind: 'image',
+      kind: isVideo ? 'video' : 'image',
+      trashed: false,
       width: Number(payload?.width) || 0,
       height: Number(payload?.height) || 0,
-      tags: ['online'],
+      tags: ['online', payload?.source || 'web'],
     };
     metadata.unshift(entry);
     await writeFileAtomic(metadataFile, JSON.stringify(metadata, null, 2));
@@ -697,7 +832,7 @@ ipcMain.handle('images/download-online', async (_event, payload) => {
   }
 });
 
-// Exportar Resumen del Culto a PDF nativo A4 (usando BrowserWindow oculta + printToPDF)
+// Exportar Resumen del Culto / Peticiones de Oración a PDF nativo A4 (usando BrowserWindow oculta + printToPDF)
 ipcMain.handle('report/export-pdf', async (_event, payload) => {
   let printWin = null;
   try {
@@ -706,7 +841,7 @@ ipcMain.handle('report/export-pdf', async (_event, payload) => {
     if (!html) return { error: 'Contenido HTML vacío.' };
 
     const saveRes = await dialog.showSaveDialog(mainWindow, {
-      title: 'Guardar Resumen del Culto (PDF)',
+      title: payload?.dialogTitle || 'Guardar Documento (PDF)',
       defaultPath: defaultFilename,
       filters: [{ name: 'Documento PDF (*.pdf)', extensions: ['pdf'] }],
     });
@@ -722,7 +857,9 @@ ipcMain.handle('report/export-pdf', async (_event, payload) => {
     const pdfBuffer = await printWin.webContents.printToPDF({
       printBackground: true,
       pageSize: 'A4',
-      margins: { top: 0.4, bottom: 0.4, left: 0.4, right: 0.4 },
+      margins: payload?.zeroMargins
+        ? { top: 0.25, bottom: 0.25, left: 0.25, right: 0.25 }
+        : { top: 0.4, bottom: 0.4, left: 0.4, right: 0.4 },
     });
     await fs.promises.writeFile(saveRes.filePath, pdfBuffer);
     shell.openPath(saveRes.filePath).catch(() => {});
@@ -740,7 +877,18 @@ ipcMain.handle('images/list', async () => {
   try {
     const raw = await fs.promises.readFile(metadataFile, 'utf8');
     const metadata = JSON.parse(raw) || [];
-    return metadata;
+    let migrated = false;
+    const normalized = metadata.map((m) => {
+      if (m && m.category === 'Papelería') {
+        migrated = true;
+        return { ...m, category: 'General' };
+      }
+      return m;
+    });
+    if (migrated) {
+      await writeFileAtomic(metadataFile, JSON.stringify(normalized, null, 2));
+    }
+    return normalized;
   } catch (err) {
     return [];
   }
@@ -753,6 +901,80 @@ ipcMain.handle('images/update-metadata', async (event, metadata) => {
   } catch (err) {
     console.error('Error guardando metadata', err);
     return { ok: false, error: String(err) };
+  }
+});
+
+// Mover un archivo a la Papelera (recuperable)
+ipcMain.handle('images/trash', async (_event, filename) => {
+  try {
+    const raw = await fs.promises.readFile(metadataFile, 'utf8');
+    const metadata = JSON.parse(raw) || [];
+    const next = metadata.map((m) =>
+      m.filename === filename ? { ...m, trashed: true, trashedAt: Date.now() } : m
+    );
+    await writeFileAtomic(metadataFile, JSON.stringify(next, null, 2));
+    return next;
+  } catch (err) {
+    console.error('Error moviendo archivo a papelera', err);
+    return null;
+  }
+});
+
+// Restaurar un archivo desde la Papelera
+ipcMain.handle('images/restore', async (_event, filename) => {
+  try {
+    const raw = await fs.promises.readFile(metadataFile, 'utf8');
+    const metadata = JSON.parse(raw) || [];
+    const next = metadata.map((m) => {
+      if (m.filename !== filename) return m;
+      const copy = { ...m, trashed: false };
+      delete copy.trashedAt;
+      return copy;
+    });
+    await writeFileAtomic(metadataFile, JSON.stringify(next, null, 2));
+    return next;
+  } catch (err) {
+    console.error('Error restaurando archivo de papelera', err);
+    return null;
+  }
+});
+
+// Vaciar toda la Papelera (borra del disco solo los marcados como trashed)
+ipcMain.handle('images/empty-trash', async () => {
+  try {
+    const raw = await fs.promises.readFile(metadataFile, 'utf8');
+    const metadata = JSON.parse(raw) || [];
+    const toDelete = metadata.filter((m) => m.trashed);
+    for (const item of toDelete) {
+      const safe = path.basename(String(item.filename || ''));
+      if (!safe) continue;
+      const full = path.join(imagesDir, safe);
+      if (full.startsWith(imagesDir) && fs.existsSync(full)) {
+        try { await fs.promises.unlink(full); } catch {}
+      }
+    }
+    const next = metadata.filter((m) => !m.trashed);
+    await writeFileAtomic(metadataFile, JSON.stringify(next, null, 2));
+    return next;
+  } catch (err) {
+    console.error('Error vaciando papelera', err);
+    return null;
+  }
+});
+
+// Mover un archivo a otra carpeta
+ipcMain.handle('images/move-category', async (_event, payload) => {
+  try {
+    const filename = String(payload?.filename || '');
+    const category = normalizeMediaCategory(payload?.category || 'General');
+    const raw = await fs.promises.readFile(metadataFile, 'utf8');
+    const metadata = JSON.parse(raw) || [];
+    const next = metadata.map((m) => (m.filename === filename ? { ...m, category } : m));
+    await writeFileAtomic(metadataFile, JSON.stringify(next, null, 2));
+    return next;
+  } catch (err) {
+    console.error('Error moviendo archivo de carpeta', err);
+    return null;
   }
 });
 
@@ -1211,6 +1433,11 @@ const remoteServer = new RemoteServer({
       mainWindow.webContents.send('remote:chat-message', msg);
     }
   },
+  onPrayer: (prayer) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('remote:prayer', prayer);
+    }
+  },
   queryMensajes: (op, payload) => consultarMensajes(op, payload),
   queryBible: (op, params) => querySpanishBible(op, params),
 });
@@ -1265,6 +1492,25 @@ ipcMain.handle('remote:chat-history', () => {
 
 ipcMain.handle('remote:chat-clear', () => {
   remoteServer.clearChatMessages();
+  return { ok: true };
+});
+
+ipcMain.handle('remote:prayers-list', () => {
+  return { prayers: remoteServer.prayers || [] };
+});
+
+ipcMain.handle('remote:prayer-add', (_event, payload) => {
+  const item = remoteServer.addPrayer(payload || {});
+  return item ? { ok: true, prayer: item } : { ok: false, error: 'Petición vacía.' };
+});
+
+ipcMain.handle('remote:prayer-update', (_event, payload) => {
+  const ok = remoteServer.updatePrayer(payload?.id, payload?.patch || {});
+  return { ok, prayers: remoteServer.prayers || [] };
+});
+
+ipcMain.handle('remote:prayers-clear', () => {
+  remoteServer.clearPrayers();
   return { ok: true };
 });
 
@@ -1919,6 +2165,33 @@ ipcMain.handle('audio/transcribe', async (_event, payload) => {
     return { ok: true, text: String(text || '').trim() };
   } catch (err) {
     return { error: err?.name === 'AbortError' ? 'Tiempo de espera agotado en transcripción.' : (err.message || String(err)) };
+  }
+});
+
+// --- Grabadora de Audio del Culto por Partes (guardar archivo listo para WhatsApp) ---
+ipcMain.handle('audio/save-recording', async (_event, payload) => {
+  try {
+    const bytes = payload?.audioBytes;
+    const defaultFilename = String(payload?.defaultFilename || `Culto-${new Date().toISOString().slice(0, 10)}.webm`);
+    if (!bytes || !bytes.length) return { error: 'La grabación está vacía.' };
+
+    const ext = path.extname(defaultFilename).replace(/^\./, '') || 'webm';
+    const saveRes = await dialog.showSaveDialog(mainWindow, {
+      title: 'Guardar Grabación de Audio del Culto',
+      defaultPath: defaultFilename,
+      filters: [
+        { name: `Audio (*.${ext})`, extensions: [ext] },
+        { name: 'Todos los archivos', extensions: ['*'] },
+      ],
+    });
+    if (saveRes.canceled || !saveRes.filePath) return { canceled: true };
+
+    const buf = Buffer.from(bytes);
+    await fs.promises.writeFile(saveRes.filePath, buf);
+    shell.showItemInFolder(saveRes.filePath);
+    return { ok: true, filePath: saveRes.filePath, sizeBytes: buf.length };
+  } catch (err) {
+    return { error: err?.message || String(err) };
   }
 });
 

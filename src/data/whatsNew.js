@@ -1,29 +1,28 @@
 // Novedades integradas en la app ("Qué hay de nuevo") y parser seguro de Release Notes de GitHub.
 
 export const CURRENT_RELEASE_INFO = {
-  version: '1.5.0',
-  titulo: 'Vision ICLVD v1.5.0',
-  subtitulo: 'Folletos Únicos (50 en 50), Ajustes Verticales, Chat Interno WiFi, YouTube/WhatsApp, Mapas Bíblicos, Estudio y Modo Automático',
+  version: '1.6.0',
+  titulo: 'Vision ICLVD v1.6.0',
+  subtitulo: 'Multimedia Pro (Pixabay + YouTube + Papelera), Peticiones de Oración A4, Grabadora por Partes, Pre-Culto y Lower Thirds OBS',
   puedesHacer: [
-    'Navegar los 1.183 folletos 100% únicos (213 duplicados eliminados) con paginación instantánea de 50 en 50.',
-    'Usar el nuevo Panel Vertical de Ajustes que se despliega suavemente a un lado sin tapar tus alabanzas y se oculta al hacer clic afuera.',
-    'Chatear en privado por WiFi local (Intercom en Alertas & Notas, Atril de Músicos y Portal del Pastor) con avisos por área que jamás interrumpen la pantalla pública.',
-    'Importar letras de alabanzas pegando un link de YouTube o limpiando mensajes de WhatsApp en un clic desde el editor de canciones.',
-    'Explorar Mapas Bíblicos, Tabernáculo, Viajes de Pablo y escenas históricas libres de derechos en Fondos Online, además de nuevas fuentes y animaciones de texto.',
-    'Abrir «Estudio ↔ Folletos» en la Biblia para ver automáticamente en qué folletos se cita un pasaje y armar el bosquejo pastoral para el culto.',
-    'Activar Copiloto, Auto Biblia o Auto Culto en el Asistente de Audio para detectar alabanzas cantadas en vivo, avanzar estrofas y proyectar citas bíblicas.',
-    'Usar los Ambientes Dinámicos directo desde Multimedia, el botón «Quitar Fondo», la Guía Interactiva de Primer Uso y el nuevo ícono minimalista transparente.',
+    'Deslizar los 1.183 folletos únicos de forma continua (scroll infinito 50 en 50, igual que Alabanzas) con salto rápido por año.',
+    'Explorar fotos HD y videos en bucle desde Pixabay, Wikimedia, Openverse y NASA eligiendo la carpeta destino, y reproducir enlaces de YouTube como Presentación (con audio) o Fondo Silenciado.',
+    'Organizar tu galería con carpetas personalizadas (ahora con «General» y selector «Mover a carpeta» en cada tarjeta) y recuperar archivos desde la nueva Papelera de Reciclaje superior con opción de Vaciar Papelera.',
+    'Gestionar Peticiones de Oración desde WhatsApp, Zoom o diáconos por WiFi local y generar con 1 clic un PDF tamaño A4 dividido en 4 tarjetas recortables (2×2) para entregar al pastor en el púlpito.',
+    'Proyectar los 5 avisos oficiales del Tabernáculo (Síndicos, Directiva, Iglesia, Transmisión Internacional y Limpieza Semanal editable) con el nuevo cintillo Broadcast Glass oscuro y elegante.',
+    'Grabar el culto completo en paralelo mientras divides partes (Alabanzas, Predicación, Oración) en audio Opus ligero listo para compartir por WhatsApp.',
+    'Lanzar una Cuenta Regresiva Pre-Culto en el proyector y enviar subtítulos transparentes (Lower Thirds) a OBS Studio, ManyCam, vMix o Zoom mediante /stream-overlay.',
   ],
   correcciones: [
-    'Eliminados 213 folletos duplicados entre fuentes y códigos truncados, reduciendo además 37 MB el tamaño de la base de datos.',
-    'Corregido el conflicto donde seleccionar un Ambiente Dinámico después de una imagen fija no quitaba la imagen.',
-    'Corregido el ícono de imagen rota en Proyector / Mini PiP al abrir archivos con paréntesis como "(2)".',
-    'Mejorado el buscador de Fondos Online con soporte en español/inglés y cascada Openverse + Wikimedia + NASA.',
+    'Corregidas las miniaturas rotas en Fondos Online (política CSP actualizada para imágenes HTTPS y videos).',
+    'Corregido el enlace «Sitio Oficial» en Ajustes para abrir la nueva web oficial en Vercel (vision-iclvd.vercel.app).',
+    'Corregida la creación y persistencia de carpetas personalizadas en Multimedia y eliminados todos los botones duplicados (Ajustes, Importar Medios, Fondos Online y Ambientes en Ajustes).',
+    'Actualizada la cifra oficial del catálogo a 1.183 mensajes únicos (~178.000 párrafos) en la aplicación y la web.',
   ],
   tenEnCuenta: [
+    'En Pixabay / Fondos puedes usar el catálogo gratis de inmediato y opcionalmente pegar tu API Key gratuita de pixabay.com para desbloquear millones de fotos y videos MP4.',
+    'La salida transparente /stream-overlay se activa automáticamente junto con el Servidor WiFi local.',
     'Instaladores oficiales disponibles para Windows (.exe), macOS Apple Silicon e Intel (.dmg) y Linux (.AppImage).',
-    'Chat Interno WiFi, Control Remoto, Atril y Portal del Pastor funcionan 100% en red WiFi local sin necesidad de Internet.',
-    'Únete a nuestra Comunidad Oficial en WhatsApp desde Ajustes → Acerca de para recibir mini cursos y soporte.',
   ],
 };
 

@@ -1,6 +1,6 @@
 {
   "name": "vision-iclvd",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Vision ICLVD - Software de proyección audiovisual en vivo para cultos y eventos",
   "main": "main.js",
   "scripts": {
@@ -43,6 +43,7 @@
       "remote-server.js",
       "remote-ui.html",
       "pastor-ui.html",
+      "stream-overlay.html",
       "build/icon.png",
       "build/icon.icns",
       "package.json"

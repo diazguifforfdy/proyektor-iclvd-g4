@@ -51,7 +51,7 @@ function getLocalIPv4Addresses() {
 }
 
 class RemoteServer {
-  constructor({ onCommand, onClientsChange, onChatMessage, queryMensajes, queryBible } = {}) {
+  constructor({ onCommand, onClientsChange, onChatMessage, onPrayer, queryMensajes, queryBible } = {}) {
     this.server = null;
     this.running = false;
     this.port = 3550;
@@ -59,11 +59,13 @@ class RemoteServer {
     this.onCommand = typeof onCommand === 'function' ? onCommand : () => {};
     this.onClientsChange = typeof onClientsChange === 'function' ? onClientsChange : () => {};
     this.onChatMessage = typeof onChatMessage === 'function' ? onChatMessage : () => {};
+    this.onPrayer = typeof onPrayer === 'function' ? onPrayer : () => {};
     this.queryMensajes = typeof queryMensajes === 'function' ? queryMensajes : null;
     this.queryBible = typeof queryBible === 'function' ? queryBible : null;
     this.clients = new Map(); // clientId -> { id, res, ip, role, device, connectedAt }
     this.nextClientId = 1;
     this.chatMessages = []; // Mensajes internos en red local (nunca se proyectan al público)
+    this.prayers = []; // Peticiones de oración recibidas desde cabina, WhatsApp, Zoom o diáconos por WiFi
     this.latestState = {
       texto: 'Dios te bendiga, eres Bienvenido',
       textoConAcordes: 'Dios te bendiga, eres Bienvenido',
@@ -82,6 +84,53 @@ class RemoteServer {
       stageTimer: { running: false, durationSec: 1800, remainingSec: 1800, label: 'Predicación', endsAt: null },
     };
     this.keepAliveTimer = null;
+  }
+
+  addPrayer({ nombre = 'Hermano/a', categoria = 'General', texto = '', origen = 'WiFi' } = {}) {
+    const cleanText = String(texto || '').trim().slice(0, 600);
+    if (!cleanText) return null;
+    const now = Date.now();
+    const item = {
+      id: `${now}-${Math.random().toString(36).slice(2, 6)}`,
+      ts: now,
+      hora: new Date(now).toTimeString().slice(0, 5),
+      nombre: String(nombre || 'Hermano/a').trim().slice(0, 80) || 'Hermano/a',
+      categoria: String(categoria || 'General').trim().slice(0, 40) || 'General',
+      texto: cleanText,
+      origen: String(origen || 'WiFi').trim().slice(0, 30) || 'WiFi',
+      impresa: false,
+      orada: false,
+    };
+    this.prayers.unshift(item);
+    if (this.prayers.length > 200) {
+      this.prayers = this.prayers.slice(0, 200);
+    }
+    this._broadcast('prayer', item);
+    this.onPrayer(item);
+    return item;
+  }
+
+  updatePrayer(id, patch = {}) {
+    let found = false;
+    this.prayers = this.prayers.map((p) => {
+      if (p.id !== id) return p;
+      found = true;
+      return {
+        ...p,
+        ...(patch.impresa !== undefined ? { impresa: Boolean(patch.impresa) } : {}),
+        ...(patch.orada !== undefined ? { orada: Boolean(patch.orada) } : {}),
+        ...(patch.nombre !== undefined ? { nombre: String(patch.nombre).trim().slice(0, 80) } : {}),
+        ...(patch.categoria !== undefined ? { categoria: String(patch.categoria).trim().slice(0, 40) } : {}),
+        ...(patch.texto !== undefined ? { texto: String(patch.texto).trim().slice(0, 600) } : {}),
+      };
+    });
+    if (found) this._broadcast('prayers_list', this.prayers);
+    return found;
+  }
+
+  clearPrayers() {
+    this.prayers = [];
+    this._broadcast('prayers_list', []);
   }
 
   addChatMessage({ from = 'Cabina', fromRole = 'cabina', channel = 'todos', text = '' } = {}) {
@@ -159,6 +208,7 @@ class RemoteServer {
     const stageUrl = `http://${primaryIp}:${this.port}/?mode=stage`;
     const atrilUrl = `http://${primaryIp}:${this.port}/?mode=atril`;
     const pastorUrl = `http://${primaryIp}:${this.port}/pastor`;
+    const streamOverlayUrl = `http://${primaryIp}:${this.port}/stream-overlay`;
 
     let qrRemoteSvg = '';
     let qrStageSvg = '';
@@ -192,6 +242,7 @@ class RemoteServer {
       stageUrl,
       atrilUrl,
       pastorUrl,
+      streamOverlayUrl,
       qrRemoteSvg,
       qrStageSvg,
       qrPastorSvg,
@@ -261,6 +312,19 @@ class RemoteServer {
         } catch (err) {
           res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
           res.end('Error cargando Portal del Pastor: ' + (err.message || err));
+        }
+        return;
+      }
+
+      // 1c) Salida Transparente de Transmisión (OBS Studio / ManyCam / vMix / Zoom Lower Thirds)
+      if (req.method === 'GET' && pathname === '/stream-overlay') {
+        try {
+          const html = this._readUiHtml('stream-overlay.html');
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(html);
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('Error cargando Stream Overlay: ' + (err.message || err));
         }
         return;
       }
@@ -369,6 +433,8 @@ class RemoteServer {
             ? 'Pantalla Atril'
             : rawRole === 'pastor'
             ? 'Portal Pastor'
+            : rawRole === 'overlay'
+            ? 'OBS / Transmisión'
             : 'Control Remoto';
         res.writeHead(200, {
           'Content-Type': 'text/event-stream; charset=utf-8',
@@ -390,9 +456,10 @@ class RemoteServer {
         this.clients.set(id, client);
         this._notifyClientsChange();
 
-        // Envía estado inicial e historial del chat interno de inmediato
+        // Envía estado inicial, historial del chat interno y peticiones de oración de inmediato
         res.write(`event: state\ndata: ${JSON.stringify({ ...this.latestState, pinRequired: Boolean(this.pin) })}\n\n`);
         res.write(`event: chat_history\ndata: ${JSON.stringify(this.chatMessages)}\n\n`);
+        res.write(`event: prayers_list\ndata: ${JSON.stringify(this.prayers)}\n\n`);
 
         req.on('close', () => {
           this.clients.delete(id);
@@ -425,6 +492,43 @@ class RemoteServer {
             }
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ ok: true, message: msg }));
+          } catch {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'JSON inválido.' }));
+          }
+        });
+        return;
+      }
+
+      // 4c) Peticiones de Oración en Red Local (Diáconos / Ujieres / Portal del Pastor -> Cabina)
+      if (req.method === 'GET' && pathname === '/api/prayers') {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ prayers: this.prayers }));
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/prayers') {
+        let body = '';
+        req.on('data', (chunk) => {
+          body += chunk;
+          if (body.length > 16384) req.destroy();
+        });
+        req.on('end', () => {
+          try {
+            const parsed = JSON.parse(body || '{}');
+            const item = this.addPrayer({
+              nombre: parsed.nombre,
+              categoria: parsed.categoria,
+              texto: parsed.texto,
+              origen: parsed.origen || 'WiFi Móvil',
+            });
+            if (!item) {
+              res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+              res.end(JSON.stringify({ ok: false, error: 'Escribe el motivo de oración.' }));
+              return;
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: true, prayer: item }));
           } catch {
             res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ ok: false, error: 'JSON inválido.' }));

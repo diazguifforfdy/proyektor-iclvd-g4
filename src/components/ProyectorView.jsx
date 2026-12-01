@@ -33,6 +33,35 @@ function ProjectorClock() {
   return <span className="tabular-nums">{time}</span>;
 }
 
+function PreCultoOverlay({ preCulto }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(id);
+  }, []);
+  const remSec = preCulto?.endsAt
+    ? Math.max(0, Math.ceil((preCulto.endsAt - now) / 1000))
+    : Math.max(0, Number(preCulto?.durationSec) || 300);
+  const mm = String(Math.floor(remSec / 60)).padStart(2, '0');
+  const ss = String(remSec % 60).padStart(2, '0');
+
+  return (
+    <div className="absolute inset-0 z-25 flex flex-col items-center justify-center text-center px-12 bg-black/45 backdrop-blur-[2px]">
+      <span className="text-[clamp(14px,2.2vh,24px)] uppercase tracking-[0.35em] text-emerald-300/90 font-semibold mb-4">
+        {preCulto?.subtitulo || 'Bienvenidos al Tabernáculo'}
+      </span>
+      <h1 className="text-[clamp(28px,5.2vh,64px)] font-extrabold text-white tracking-tight max-w-4xl leading-tight drop-shadow-2xl mb-8">
+        {preCulto?.titulo || 'El servicio comenzará en breve'}
+      </h1>
+      <div className="px-10 py-5 rounded-3xl bg-[#071019]/80 border border-emerald-400/35 shadow-[0_20px_60px_rgba(0,0,0,0.6)]">
+        <div className="font-mono text-[clamp(48px,13vh,150px)] font-black tracking-wider text-white tabular-nums leading-none">
+          {remSec === 0 ? '00:00' : `${mm}:${ss}`}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function ProyectorView() {
   const {
     texto,
@@ -66,6 +95,7 @@ export default function ProyectorView() {
     aspectRatio,
     mostrarGuiasSeguras,
     alertaEmergencia,
+    preCulto,
     iluminacion,
     modoImagen,
     mostrarPieFoto,
@@ -498,13 +528,26 @@ export default function ProyectorView() {
           style={{ opacity: isBlackout ? 1 : 0 }}
         />
 
-        {/* Alerta de emergencia (cintillo en vivo) */}
+        {/* Cuenta regresiva de Pre-Culto / Bienvenida */}
+        {!isBlackout && preCulto?.active && (
+          <PreCultoOverlay preCulto={preCulto} />
+        )}
+
+        {/* Aviso / Cintillo en vivo — Estilo Broadcast Glass (discreto, elegante y vistoso) */}
         {alertaEmergencia?.visible && alertaEmergencia?.texto && (
-          <div className="absolute bottom-4 left-6 right-6 z-50 overflow-hidden bg-amber-600/95 backdrop-blur-md border border-amber-300/30 text-white rounded-xl shadow-2xl py-3">
-            <div className="ticker-marquee" style={{ animationDuration: `${velocidadCintillo ?? 25}s` }}>
-              <span className="text-2xl font-bold tracking-wide px-8">
-                ⚠️ AVISO: {alertaEmergencia.texto}
+          <div className="absolute bottom-5 left-8 right-8 z-50 flex items-center overflow-hidden bg-[#071019]/88 backdrop-blur-xl border border-emerald-400/35 text-zinc-50 rounded-2xl shadow-[0_16px_42px_rgba(0,0,0,0.68)]">
+            <div className="shrink-0 flex items-center gap-2 px-4 py-3 bg-gradient-to-r from-emerald-500/25 to-amber-500/20 border-r border-white/10">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shadow-[0_0_10px_rgba(251,191,36,0.8)]" />
+              <span className="text-xs font-extrabold uppercase tracking-[0.22em] text-amber-200">
+                Aviso
               </span>
+            </div>
+            <div className="flex-1 overflow-hidden py-3">
+              <div className="ticker-marquee" style={{ animationDuration: `${velocidadCintillo ?? 25}s` }}>
+                <span className="text-2xl font-semibold tracking-wide text-white px-8 drop-shadow">
+                  {alertaEmergencia.texto}
+                </span>
+              </div>
             </div>
           </div>
         )}

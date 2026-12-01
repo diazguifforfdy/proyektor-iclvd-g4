@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vision ICLVD — Lower Third Transparente (OBS / Zoom / ManyCam)</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        background: transparent !important;
+        font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
+        color: #ffffff;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .stage {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        align-items: center;
+        padding: 0 5vw 4.5vh;
+        pointer-events: none;
+      }
+
+      .lower-third {
+        width: 100%;
+        max-width: 1440px;
+        background: linear-gradient(135deg, rgba(8, 12, 20, 0.86), rgba(12, 22, 34, 0.8));
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-left: 5px solid #10b981;
+        border-radius: 18px;
+        padding: 18px 28px 20px;
+        box-shadow: 0 22px 54px rgba(0, 0, 0, 0.55);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        opacity: 0;
+        transform: translateY(28px);
+        transition: opacity 320ms ease, transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .lower-third.visible {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      .meta-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 8px;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 800;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #6ee7b7;
+      }
+
+      .badge-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        background: #10b981;
+        box-shadow: 0 0 12px rgba(16, 185, 129, 0.8);
+      }
+
+      .section-pill {
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.72);
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 999px;
+        padding: 3px 12px;
+      }
+
+      .main-text {
+        font-size: clamp(22px, 2.55vw, 42px);
+        font-weight: 700;
+        line-height: 1.24;
+        color: #ffffff;
+        text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85);
+        white-space: pre-line;
+      }
+
+      .alert-banner {
+        position: fixed;
+        top: 3.5vh;
+        left: 50%;
+        transform: translateX(-50%) translateY(-24px);
+        opacity: 0;
+        max-width: 86vw;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        background: rgba(9, 13, 22, 0.86);
+        border: 1px solid rgba(245, 158, 11, 0.45);
+        border-radius: 999px;
+        padding: 10px 22px;
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+        backdrop-filter: blur(12px);
+        transition: opacity 280ms ease, transform 300ms ease;
+      }
+
+      .alert-banner.visible {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+      }
+
+      .alert-pill {
+        background: rgba(245, 158, 11, 0.22);
+        border: 1px solid rgba(245, 158, 11, 0.5);
+        color: #fde68a;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        padding: 3px 10px;
+        border-radius: 999px;
+        flex-shrink: 0;
+      }
+
+      .alert-text {
+        font-size: clamp(16px, 1.5vw, 24px);
+        font-weight: 600;
+        color: #f8fafc;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="alertBanner" class="alert-banner" role="status">
+      <span class="alert-pill">AVISO</span>
+      <span id="alertText" class="alert-text"></span>
+    </div>
+
+    <div class="stage">
+      <div id="lowerThird" class="lower-third">
+        <div id="metaRow" class="meta-row" style="display: none">
+          <div class="badge">
+            <span class="badge-dot"></span>
+            <span id="titleText"></span>
+          </div>
+          <span id="sectionPill" class="section-pill" style="display: none"></span>
+        </div>
+        <div id="mainText" class="main-text"></div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        const lowerThird = document.getElementById('lowerThird');
+        const metaRow = document.getElementById('metaRow');
+        const titleText = document.getElementById('titleText');
+        const sectionPill = document.getElementById('sectionPill');
+        const mainText = document.getElementById('mainText');
+        const alertBanner = document.getElementById('alertBanner');
+        const alertText = document.getElementById('alertText');
+
+        function render(state) {
+          if (!state || typeof state !== 'object') return;
+          const texto = String(state.texto || '').trim();
+          const titulo = String(state.titulo || '').trim();
+          const etiqueta = String(state.etiquetaSeccion || '').trim();
+          const show = Boolean(texto) && !state.isBlackout && state.showText !== false;
+
+          if (show) {
+            mainText.textContent = texto;
+            if (titulo || etiqueta) {
+              metaRow.style.display = 'flex';
+              titleText.textContent = titulo || 'Vision ICLVD';
+              if (etiqueta) {
+                sectionPill.style.display = 'inline-block';
+                sectionPill.textContent = etiqueta;
+              } else {
+                sectionPill.style.display = 'none';
+              }
+            } else {
+              metaRow.style.display = 'none';
+            }
+            lowerThird.classList.add('visible');
+          } else {
+            lowerThird.classList.remove('visible');
+          }
+
+          const alerta = state.alertaEmergencia;
+          if (alerta && alerta.visible && String(alerta.texto || '').trim()) {
+            alertText.textContent = String(alerta.texto).trim();
+            alertBanner.classList.add('visible');
+          } else {
+            alertBanner.classList.remove('visible');
+          }
+        }
+
+        fetch('/api/state')
+          .then((r) => r.json())
+          .then(render)
+          .catch(() => {});
+
+        function connectSse() {
+          const es = new EventSource('/api/events?role=overlay');
+          es.addEventListener('state', (ev) => {
+            try {
+              render(JSON.parse(ev.data));
+            } catch {}
+          });
+          es.onerror = () => {
+            es.close();
+            setTimeout(connectSse, 2500);
+          };
+        }
+
+        connectSse();
+      })();
+    </script>
+  </body>
+</html>

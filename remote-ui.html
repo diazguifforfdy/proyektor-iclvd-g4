@@ -259,6 +259,7 @@
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+        <button class="btn btn-sm" onclick="openPrayerModal()" title="Enviar petición de oración directo a cabina">🙏 Petición</button>
         <button class="btn btn-sm" onclick="enterFullscreenMode()" title="Ver letra en pantalla completa para tablet/atril">⛶ Pantalla</button>
         <a href="/pastor" class="btn btn-sm" style="text-decoration:none;">📖 Pastor</a>
         <span id="timerPill" class="pill timer hidden">00:00</span>
@@ -938,6 +939,43 @@
       } catch {}
     }
 
+    function openPrayerModal() {
+      document.getElementById('prayerModal')?.classList.add('open');
+      setTimeout(() => document.getElementById('prayerName')?.focus(), 80);
+    }
+
+    function closePrayerModal() {
+      document.getElementById('prayerModal')?.classList.remove('open');
+    }
+
+    async function sendPrayerRequest() {
+      const nombre = (document.getElementById('prayerName')?.value || '').trim() || 'Hermano/a';
+      const categoria = document.getElementById('prayerCat')?.value || 'General';
+      const texto = (document.getElementById('prayerText')?.value || '').trim();
+      if (!texto) {
+        showToast('Escribe el motivo de oración');
+        return;
+      }
+      try {
+        const res = await fetch('/api/prayers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nombre, categoria, texto, origen: 'Diácono WiFi' }),
+        });
+        const data = await res.json();
+        if (data && data.ok) {
+          document.getElementById('prayerName').value = '';
+          document.getElementById('prayerText').value = '';
+          closePrayerModal();
+          showToast('🙏 Petición enviada a Cabina');
+        } else {
+          showToast(data?.error || 'Error enviando petición');
+        }
+      } catch {
+        showToast('Sin conexión con cabina');
+      }
+    }
+
     document.getElementById('btnNotation').textContent = notation === 'en' ? 'C D E' : 'Do Re';
     switchTab(activeTab);
     const urlMode = new URLSearchParams(window.location.search).get('mode');
@@ -946,6 +984,28 @@
     }
     connectSSE();
   </script>
+
+  <!-- Modal: Enviar Petición de Oración (Diáconos / Ujieres -> Cabina) -->
+  <div id="prayerModal" class="modal-backdrop" onclick="if(event.target===this)closePrayerModal()">
+    <div class="modal-box">
+      <div style="font-weight:800;font-size:16px;color:#6ee7b7;">🙏 Nueva Petición de Oración</div>
+      <div style="font-size:12px;color:#94a3b8;">Llega directo a cabina lista para imprimir en tarjeta A4 o proyectar.</div>
+      <input id="prayerName" type="text" placeholder="Nombre del hermano/a..." />
+      <select id="prayerCat" style="width:100%;background:#070a0f;border:1px solid var(--border);color:#fff;border-radius:12px;padding:11px 12px;font-size:14px;outline:none;">
+        <option value="General">Categoría: General</option>
+        <option value="Salud">Salud / Sanidad</option>
+        <option value="Familia">Familia / Hogar</option>
+        <option value="Trabajo">Trabajo / Provisión</option>
+        <option value="Viaje">Viaje / Protección</option>
+        <option value="Agradecimiento">Agradecimiento / Testimonio</option>
+      </select>
+      <textarea id="prayerText" rows="3" placeholder="Escribe el motivo de oración..." style="width:100%;background:#070a0f;border:1px solid var(--border);color:#fff;border-radius:12px;padding:11px 12px;font-size:14px;outline:none;resize:vertical;font-family:inherit;"></textarea>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="btn btn-sm" onclick="closePrayerModal()">Cancelar</button>
+        <button class="btn btn-primary btn-sm" onclick="sendPrayerRequest()">Enviar a Cabina</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Banner discreto Intercom (nunca sale en proyector público) -->
   <div id="intercomBanner" onclick="toggleIntercom(true)" style="display:none;position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:1100;max-width:92vw;padding:10px 16px;border-radius:12px;background:rgba(6,78,59,0.95);border:1px solid rgba(52,211,153,0.5);color:#ecfdf5;font-size:13px;box-shadow:0 12px 30px rgba(0,0,0,0.45);cursor:pointer;"></div>

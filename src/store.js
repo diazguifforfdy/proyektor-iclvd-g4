@@ -122,7 +122,7 @@ export const PROJECTOR_SYNC_KEYS = [
   'mayusculas', 'colorTexto', 'colorSombra', 'sombraBlur', 'sombraOpacidad', 'interlineado',
   'paddingSuperior', 'paddingLateral', 'strokeWidth', 'strokeColor',
   'alineacionVertical', 'alineacionHorizontal', 'aspectRatio', 'mostrarGuiasSeguras',
-  'alertaEmergencia', 'iluminacion', 'modoImagen', 'mostrarPieFoto', 'pieFoto', 'velocidadCintillo',
+  'alertaEmergencia', 'preCulto', 'iluminacion', 'modoImagen', 'mostrarPieFoto', 'pieFoto', 'velocidadCintillo',
 ];
 
 export function extractProjectorPayload(state) {
@@ -463,5 +463,19 @@ export const useStore = create((set) => ({
     alertaEmergencia: typeof alerta === 'function'
       ? { ...state.alertaEmergencia, ...alerta(state.alertaEmergencia) }
       : { ...state.alertaEmergencia, ...alerta },
+  })),
+
+  // Cuenta regresiva Pre-Culto en el proyector
+  preCulto: {
+    active: false,
+    titulo: 'El servicio comenzará en breve',
+    subtitulo: 'Bienvenidos al Tabernáculo',
+    durationSec: 300,
+    endsAt: null,
+  },
+  setPreCulto: (patch) => set((state) => ({
+    preCulto: typeof patch === 'function'
+      ? { ...state.preCulto, ...patch(state.preCulto) }
+      : { ...state.preCulto, ...patch },
   })),
 }));
