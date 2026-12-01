@@ -206,7 +206,49 @@ export const useStore = create((set) => ({
   setEstado: (nuevoEstado) => {
     set((state) => {
       const actualizacion = typeof nuevoEstado === 'function' ? nuevoEstado(state) : nuevoEstado;
-      const next = { ...state, ...actualizacion };
+      const activatingAmbient =
+        actualizacion &&
+        typeof actualizacion.ambientePreset === 'string' &&
+        actualizacion.ambientePreset !== 'ninguno' &&
+        actualizacion.fondo === undefined;
+      const next = {
+        ...state,
+        ...actualizacion,
+        ...(activatingAmbient
+          ? { fondo: '#05090b', pieFoto: '', fondoPredeterminado: '', isBlackout: false }
+          : {}),
+      };
+      guardarPrefs(next);
+      return next;
+    });
+  },
+
+  aplicarAmbiente: (presetId) => {
+    set((state) => {
+      const id = String(presetId || 'ninguno');
+      const next = {
+        ...state,
+        ambientePreset: id,
+        fondo: '#05090b',
+        fondoPredeterminado: '',
+        pieFoto: '',
+        isBlackout: false,
+      };
+      guardarPrefs(next);
+      return next;
+    });
+  },
+
+  quitarFondo: () => {
+    set((state) => {
+      const next = {
+        ...state,
+        fondo: '#05090b',
+        ambientePreset: 'ninguno',
+        fondoPredeterminado: '',
+        pieFoto: '',
+        isBlackout: false,
+      };
       guardarPrefs(next);
       return next;
     });
@@ -286,14 +328,13 @@ export const useStore = create((set) => ({
 
   setFondo: (fondo) => {
     set((state) => {
-      const isCustomImage = typeof fondo === 'string' && fondo.includes('url(');
       const next = {
         ...state,
         fondo,
+        ambientePreset: 'ninguno',
         isBlackout: false,
-        ...(isCustomImage ? { ambientePreset: 'ninguno' } : {}),
       };
-      if (isCustomImage) guardarPrefs(next);
+      guardarPrefs(next);
       return next;
     });
   },

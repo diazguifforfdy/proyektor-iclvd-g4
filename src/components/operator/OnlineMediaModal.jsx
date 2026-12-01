@@ -2,14 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { Search, X, Download, Globe, Sparkles, Check, Loader2, Image as ImageIcon } from 'lucide-react';
 
 const PRESET_TOPICS = [
-  { label: 'Cielos y Atardecer', query: 'dramatic sky clouds sunset golden light' },
-  { label: 'Montañas', query: 'majestic mountains sunrise landscape' },
-  { label: 'Bosque y Luz', query: 'forest sunbeams light rays nature' },
-  { label: 'Océano Calmo', query: 'calm ocean horizon sunrise water' },
-  { label: 'Noche Estrellada', query: 'starry night sky milky way galaxy' },
-  { label: 'Cruz / Fe', query: 'wooden cross sunset sky church' },
-  { label: 'Santa Cena', query: 'bread wine wheat rustic table' },
-  { label: 'Abstracto Oscuro', query: 'dark abstract bokeh light background' },
+  { label: 'Cielos y Atardecer', query: 'sunset sky' },
+  { label: 'Montañas', query: 'mountain sunrise' },
+  { label: 'Bosque y Luz', query: 'forest sunlight' },
+  { label: 'Océano Calmo', query: 'ocean horizon' },
+  { label: 'Noche Estrellada', query: 'milky way' },
+  { label: 'Cruz / Fe', query: 'cross sunset' },
+  { label: 'Santa Cena', query: 'wheat bread' },
+  { label: 'Abstracto Oscuro', query: 'dark bokeh' },
 ];
 
 export default function OnlineMediaModal({
@@ -19,7 +19,7 @@ export default function OnlineMediaModal({
   onClose,
   onNotify,
 }) {
-  const [query, setQuery] = useState('dramatic sky clouds sunset');
+  const [query, setQuery] = useState('sunset sky');
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');

@@ -1,22 +1,19 @@
-## Vision ICLVD v1.3.0 — Catálogo +1.390 Mensajes, Multimedia Pro, Portal del Pastor y Resumen PDF
+## Vision ICLVD v1.4.0 — Multiplataforma (Windows, Mac y Linux), Ambientes en Multimedia, Guía Interactiva e Ícono Minimalista
 
 ### Qué puedes hacer en esta versión
-- **Catálogo ampliado a 1.396 mensajes (~220.000 párrafos):** Integración completa de sermones en español con índice SQLite FTS5 compacto y búsqueda instantánea sin Internet.
-- **Barra superior unificada en todas las secciones:** Ahora Mensajes y Plan de Servicio mantienen siempre visibles Proyector, WiFi/Remoto, Ajustes, Resumen PDF, Reloj, Blackout y En Vivo.
-- **Multimedia reorganizada con Smart Blur, Videos en Bucle y Fondos Online:**
-  - Elimina botones duplicados y organiza vistas rápidas (Todos, Favoritos, Videos en Bucle, Fondos Sólidos y Explorar Fondos Online HD).
-  - Nuevo ajuste **Smart Blur Fill** y **Cubrir 16:9**: las fotos pequeñas o verticales cubren toda la pantalla sin dejar bordes negros.
-  - Soporte de **arrastrar y soltar (Drag & Drop)**, detector automático de resolución HD y botón **Fijar Fondo Predeterminado** para todo el culto.
-- **Editor visual amigable de Acordes ("Clic en Palabra"):** Coloca notas musicales haciendo clic sobre cualquier palabra sin usar la barra espaciadora, o pega canciones de 2 líneas y usa **Auto-combinar 2 líneas**.
-- **Pantalla Completa (Modo Atril) en Celular y Tablet:** Convierte cualquier tablet conectada por WiFi en un monitor de escenario a pantalla completa con letra gigante, acordes opcionales y bloqueo de suspensión (Wake Lock).
-- **Portal del Pastor por WiFi (`/pastor` con QR propio):** El pastor puede revisar los 1.396 mensajes y la Biblia desde su laptop o tablet y enviar versículos, párrafos o notas directo a la Lista de Culto en cabina.
-- **Resumen Automático del Culto en PDF y WhatsApp:** Registra automáticamente alabanzas, lecturas bíblicas, citas de mensajes y audio transcrito para descargar en **PDF A4** o copiar formateado para el grupo de WhatsApp.
+- **Instaladores Multiplataforma oficiales:** Ahora disponible para **Windows (`.exe`)**, **macOS Apple Silicon M1–M4 e Intel (`.dmg`)** y **Linux (`.AppImage`)**.
+- **Ambientes Dinámicos integrados en Multimedia:** Nueva vista *Ambientes Dinámicos* con vista previa animada en tiempo real y cambio inmediato sin conflictos con imágenes previas, además del botón **«Quitar Fondo»** para pantalla negra limpia en un clic.
+- **Guía Intuitiva de Primer Uso:** Recorrido interactivo paso a paso para nuevos operadores (HDMI/Extender, Alabanzas/Mensajes, Multimedia, WiFi Local y Atajos del domingo), reabrible en cualquier momento desde el botón `?` o *Ajustes → Acerca de*.
+- **Nuevo Ícono Oficial Minimalista (Transparente):** Emblema renovado sin fondos blancos ni recuadros pesados, integrado con elegancia en la barra lateral, instaladores y accesos directos.
+- **Sección «Más Información · Origen y Propósito Ministerial» + Comunidad WhatsApp:** Historia del desarrollo, objetivo ministerial y acceso en un clic a la Comunidad Oficial en WhatsApp y los Mini Cursos.
+- **Buscador de Fondos HD Online mejorado:** Ahora entiende consultas en español e inglés y combina Openverse, Wikimedia Commons y NASA Public Domain con relajación inteligente de términos.
 
 ### Correcciones clave
-- Corregido el problema de imágenes pequeñas que se proyectaban reducidas en el centro con marco negro.
-- Rediseñada la columna izquierda de Alabanzas en tarjetas amplias de 2 líneas para que los títulos nunca se aprieten ni se encimen en ninguna resolución.
+- Corregido el conflicto donde seleccionar un Ambiente Dinámico después de poner una imagen fija no reemplazaba la imagen de fondo.
+- Corregido el ícono de imagen rota en el Proyector / Mini PiP cuando el nombre del archivo contenía paréntesis como `(2)` o `(3)`.
+- Blindado el motor de proyección (`BackgroundMediaLayer`) para que nunca muestre marcadores rotos si un archivo falta en disco.
 
 ### Qué funciona con y sin Internet
-- **100% sin Internet:** Proyección, Biblia RVR1960, Himnarios, los 1.396 Mensajes, fotos/videos locales y generación de Resumen PDF.
-- **Solo WiFi local (sin Internet):** Control Remoto, Atril Fullscreen en tablets y Portal del Pastor.
-- **Requiere Internet únicamente para:** Buscar nuevos fondos en línea (luego quedan guardados offline en tu PC) y comprobar actualizaciones automáticas.
+- **100% sin Internet:** Proyección, Biblia RVR1960, Himnarios, los 1.396 Mensajes, fotos/videos locales, Ambientes Dinámicos y Resumen PDF.
+- **Solo WiFi local (sin Internet):** Control Remoto, Atril Fullscreen en tablets y Portal del Pastor (`/pastor`).
+- **Internet opcional únicamente para:** Buscar nuevos fondos HD en línea y recibir avisos automáticos de actualizaciones.

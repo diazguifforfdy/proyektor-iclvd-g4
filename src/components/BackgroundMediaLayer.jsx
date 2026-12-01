@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import AmbientBackground from './AmbientBackground';
 import { parseFondo } from '../utils/mediaUtils';
 
@@ -11,6 +11,7 @@ import { parseFondo } from '../utils/mediaUtils';
  *   - contain: imagen completa sin recortar.
  *   - fill: estira para llenar el marco.
  *   - video loops: reproducción fluida, silenciosa y continua (.mp4, .webm, .mov).
+ *   - fallback limpio sin icono de imagen rota si algún archivo no carga.
  */
 export default function BackgroundMediaLayer({
   fondo,
@@ -19,7 +20,14 @@ export default function BackgroundMediaLayer({
   preview = false,
 }) {
   const parsed = useMemo(() => parseFondo(fondo), [fondo]);
-  const useAmbient = parsed.kind === 'solid' && ambientePreset && ambientePreset !== 'ninguno';
+  const [mediaError, setMediaError] = useState(false);
+
+  useEffect(() => {
+    setMediaError(false);
+  }, [parsed.mediaUrl]);
+
+  const hasValidMedia = Boolean(parsed.mediaUrl) && !mediaError && parsed.kind !== 'solid';
+  const useAmbient = !hasValidMedia && ambientePreset && ambientePreset !== 'ninguno';
 
   if (useAmbient) {
     return (
@@ -29,11 +37,11 @@ export default function BackgroundMediaLayer({
     );
   }
 
-  if (parsed.kind === 'solid') {
+  if (!hasValidMedia) {
     return (
       <div
         className="absolute inset-0 pointer-events-none"
-        style={{ background: parsed.cssBackground }}
+        style={{ background: parsed.kind === 'solid' ? parsed.cssBackground : '#05090b' }}
       />
     );
   }
@@ -59,6 +67,7 @@ export default function BackgroundMediaLayer({
               loop
               muted
               playsInline
+              onError={() => setMediaError(true)}
               className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-55"
             />
           )}
@@ -69,6 +78,7 @@ export default function BackgroundMediaLayer({
             loop
             muted
             playsInline
+            onError={() => setMediaError(true)}
             className={`absolute inset-0 w-full h-full ${isSmartBlur ? 'object-contain' : objectFitClass}`}
           />
         </>
@@ -79,12 +89,14 @@ export default function BackgroundMediaLayer({
               src={parsed.mediaUrl}
               alt=""
               aria-hidden="true"
+              onError={() => setMediaError(true)}
               className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-60 saturate-125"
             />
           )}
           <img
             src={parsed.mediaUrl}
             alt=""
+            onError={() => setMediaError(true)}
             className={`absolute inset-0 w-full h-full ${isSmartBlur ? 'object-contain drop-shadow-2xl' : objectFitClass}`}
             style={{ imageRendering: 'auto' }}
           />

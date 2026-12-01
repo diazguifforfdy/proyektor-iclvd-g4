@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isVideoUrl, parseFondo, evaluateImageQuality } from '../src/utils/mediaUtils';
+import { isVideoUrl, parseFondo, evaluateImageQuality, encodeMediaFilename } from '../src/utils/mediaUtils';
 
 describe('Utilidades Multimedia (Smart Blur, Cover 16:9 y Videos en Bucle)', () => {
   it('detecta archivos y URLs de video correctamente', () => {
@@ -8,7 +8,7 @@ describe('Utilidades Multimedia (Smart Blur, Cover 16:9 y Videos en Bucle)', () 
     expect(isVideoUrl('foto-paisaje.jpg')).toBe(false);
   });
 
-  it('parsea fondos sólidos, imágenes con velo oscuro y videos solos', () => {
+  it('parsea fondos sólidos, imágenes con velo oscuro, videos solos y nombres con paréntesis', () => {
     const solid = parseFondo('#05090b');
     expect(solid.kind).toBe('solid');
     expect(solid.mediaUrl).toBeNull();
@@ -17,6 +17,15 @@ describe('Utilidades Multimedia (Smart Blur, Cover 16:9 y Videos en Bucle)', () 
     expect(imgBg.kind).toBe('image');
     expect(imgBg.hasDarkVeil).toBe(true);
     expect(imgBg.mediaUrl).toBe('iclvd-img://local/cielo.jpg');
+
+    const imgWithParens = parseFondo("url('iclvd-img://local/JUSTIFICACION%20(2).jpg')");
+    expect(imgWithParens.kind).toBe('image');
+    expect(imgWithParens.mediaUrl).toBe('iclvd-img://local/JUSTIFICACION%20(2).jpg');
+
+    const encoded = encodeMediaFilename('JUSTIFICACION (2).jpg');
+    expect(encoded).not.toContain('(');
+    expect(encoded).not.toContain(')');
+    expect(decodeURIComponent(encoded)).toBe('JUSTIFICACION (2).jpg');
 
     const vidOnly = parseFondo("url('iclvd-img://local/luces.mp4')");
     expect(vidOnly.kind).toBe('video');

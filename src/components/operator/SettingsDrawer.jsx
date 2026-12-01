@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Settings, Heart, Wifi, X, Sparkles, RotateCcw, FolderOpen, ExternalLink, QrCode,
   ChevronRight, Monitor, Smartphone, Copy, Check, Shield, Database, RefreshCw,
-  Globe, Users,
+  Globe, Users, HelpCircle, BookOpen,
 } from 'lucide-react';
 import { useStore } from '../../store';
 import { AMBIENT_PRESETS } from '../AmbientBackground';
@@ -10,6 +10,7 @@ import { FUENTES } from '../../utils/songUtils';
 
 const PAYPAL_URL = 'https://www.paypal.com/donate/?hosted_button_id=REEMPLAZAR_AQUI';
 const WEBSITE_URL = 'https://diazguifforfdy.github.io/vision-iclvd/';
+const WHATSAPP_COMMUNITY_URL = 'https://chat.whatsapp.com/Hb0SN4NYKJA4rhl8GTOTOX';
 
 function abrirEnlaceExterno(url) {
   if (typeof window !== 'undefined' && window.electronAPI?.openExternal) {
@@ -29,6 +30,7 @@ export default function SettingsDrawer({
   onToggleRemote,
   onUpdateRemotePin,
   onOpenWhatsNew,
+  onOpenOnboarding,
 }) {
   const {
     fuente, negrita, autoSize, tamanoLetra, tamanoMaximoAuto, mayusculas,
@@ -37,7 +39,7 @@ export default function SettingsDrawer({
     alineacionVertical, alineacionHorizontal, iluminacion,
     ambientePreset, transicion, mostrarBarraInferior,
     aspectRatio, mostrarGuiasSeguras, modoVentanaProyector,
-    setEstado, resetEstilos,
+    setEstado, aplicarAmbiente, resetEstilos,
   } = useStore();
 
   const [mostrarDatosBancarios, setMostrarDatosBancarios] = useState(false);
@@ -122,7 +124,7 @@ export default function SettingsDrawer({
                   <button
                     key={p.id}
                     type="button"
-                    onClick={() => setEstado({ ambientePreset: p.id })}
+                    onClick={() => aplicarAmbiente(p.id)}
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs transition ${
                       ambientePreset === p.id
                         ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-200 font-semibold'
@@ -562,28 +564,38 @@ export default function SettingsDrawer({
         </div>
       )}
 
-      {/* ================= TAB 3: ACERCA DE & RESPALDOS ================= */}
+      {/* ================= TAB 3: ACERCA DE, MÁS INFORMACIÓN & RESPALDOS ================= */}
       {settingsTab === 'acerca' && (
         <div className="p-5 max-h-[65vh] overflow-y-auto custom-scrollbar space-y-4">
-          <div className="bg-zinc-800/40 border border-zinc-800 rounded-xl p-5 space-y-3">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 overflow-hidden bg-zinc-900/60 p-1 border border-zinc-700/50">
-                <img src="./icon.png" alt="Vision ICLVD" className="w-full h-full object-contain" />
+          <div className="bg-zinc-800/40 border border-zinc-800 rounded-xl p-5 space-y-4">
+            <div className="flex items-center gap-4">
+              <div className="w-14 h-14 flex items-center justify-center shrink-0">
+                <img
+                  src="./icon.png"
+                  alt="Vision ICLVD"
+                  className="w-full h-full object-contain drop-shadow-[0_4px_14px_rgba(245,158,11,0.28)]"
+                />
               </div>
               <div className="min-w-0">
                 <h3 className="text-base font-bold text-zinc-100">Vision ICLVD</h3>
                 <p className="text-xs text-zinc-400">
-                  v{versionApp || '1.3.0'} · Software de proyección ministerial, 100% offline y gratuito
+                  v{versionApp || '1.4.0'} · Software de proyección ministerial, 100% offline y gratuito
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-2 pt-1 border-t border-zinc-800/80">
+            <div className="flex flex-wrap gap-2 pt-2 border-t border-zinc-800/80">
+              <button
+                onClick={() => abrirEnlaceExterno(WHATSAPP_COMMUNITY_URL)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-200 text-xs font-bold transition"
+              >
+                <Users size={13} /> Comunidad WhatsApp <ExternalLink size={11} />
+              </button>
               <button
                 onClick={() => abrirEnlaceExterno(WEBSITE_URL)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-700/80 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition"
               >
-                <Globe size={13} className="text-emerald-400" /> Sitio Oficial
+                <Globe size={13} className="text-sky-400" /> Sitio Oficial
               </button>
               <button
                 onClick={() => abrirEnlaceExterno(`${WEBSITE_URL}#cursos`)}
@@ -591,27 +603,56 @@ export default function SettingsDrawer({
               >
                 <Sparkles size={13} className="text-amber-400" /> Mini Cursos
               </button>
-              <button
-                onClick={() => abrirEnlaceExterno(`${WEBSITE_URL}#comunidad`)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-700/80 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition"
-              >
-                <Users size={13} className="text-blue-400" /> Comunidad y Sugerencias
-              </button>
+              {onOpenOnboarding && (
+                <button
+                  onClick={() => {
+                    onClose?.();
+                    onOpenOnboarding();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-700/80 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition"
+                >
+                  <HelpCircle size={13} className="text-emerald-300" /> Guía de Bienvenida
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Sobre el Desarrollador y Propósito Ministerial */}
-          <div className="bg-zinc-800/40 border border-zinc-800 rounded-xl p-5 space-y-2.5">
+          {/* Más Información: Historia, Desarrollador, Objetivo y Bendición */}
+          <div className="bg-zinc-800/40 border border-zinc-800 rounded-xl p-5 space-y-3.5">
             <div className="flex items-center gap-2">
-              <Sparkles size={16} className="text-amber-400" />
-              <h4 className="text-sm font-bold text-zinc-100">Propósito Ministerial y Desarrollo</h4>
+              <BookOpen size={16} className="text-amber-400" />
+              <h4 className="text-sm font-bold text-zinc-100">Más Información · Origen y Propósito Ministerial</h4>
             </div>
-            <p className="text-xs text-zinc-300 leading-relaxed">
-              Desarrollado y mantenido por <strong className="text-zinc-100">Guifforf Diaz</strong> como un servicio voluntario para equipar a las congregaciones de habla hispana con una herramienta técnica confiable, digna, rápida y 100% gratuita.
-            </p>
-            <p className="text-xs text-zinc-400 leading-relaxed">
-              El objetivo de Vision ICLVD es eliminar las barreras de licencias costosas y suscripciones comerciales, proveyendo a operadores, pastores y músicos una herramienta completa que funcione totalmente sin Internet en cada culto para la edificación de la Iglesia.
-            </p>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs leading-relaxed">
+              <div className="p-3.5 rounded-xl bg-zinc-900/50 border border-white/[0.06] space-y-1">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">Quién lo desarrolló</div>
+                <p className="text-zinc-300">
+                  Creado y mantenido de forma independiente por <strong className="text-white">Guifforf Diaz</strong> como una ofrenda de servicio técnico para la edificación del Cuerpo de Cristo.
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-zinc-900/50 border border-white/[0.06] space-y-1">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300">Cómo inició</div>
+                <p className="text-zinc-300">
+                  Nació dentro de la cabina de proyección al vivir de primera mano las dificultades de buscar alabanzas, versículos y citas de los mensajes con rapidez, orden y sin depender de Internet.
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-zinc-900/50 border border-white/[0.06] space-y-1">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-sky-300">El objetivo</div>
+                <p className="text-zinc-300">
+                  Eliminar la barrera de programas complejos, licencias por pantalla y suscripciones mensuales, entregando una suite completa, intuitiva y 100% gratuita en español.
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-zinc-900/50 border border-white/[0.06] space-y-1">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-rose-300">Nuestro fin y deseo</div>
+                <p className="text-zinc-300">
+                  Que este software sea de <strong className="text-white">gran bendición para cada iglesia —grande o pequeña—</strong> que lo utilice, permitiendo que la Palabra, los Mensajes y las alabanzas se proyecten con excelencia y reverencia.
+                </p>
+              </div>
+            </div>
           </div>
 
           {/* Estado de la Base de Mensajes */}

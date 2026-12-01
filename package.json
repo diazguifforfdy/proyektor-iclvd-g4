@@ -1,6 +1,6 @@
 {
   "name": "vision-iclvd",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Vision ICLVD - Software de proyección audiovisual en vivo para cultos y eventos",
   "main": "main.js",
   "scripts": {

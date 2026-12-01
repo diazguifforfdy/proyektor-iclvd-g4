@@ -427,64 +427,221 @@ ipcMain.handle('images/import-paths', async (_event, payload) => {
   }
 });
 
-// Búsqueda de fondos panorámicos HD libres de derechos (Openverse con respaldo Wikimedia Commons)
-ipcMain.handle('images/search-online', async (_event, rawQuery) => {
-  const q = String(rawQuery || '').trim();
-  if (!q) return { items: [] };
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12000);
-  try {
-    const url = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=28&aspect_ratio=wide&mature=false`;
-    const resp = await fetch(url, {
-      headers: { 'User-Agent': 'Vision-ICLVD/1.3 (https://github.com/diazguifforfdy/vision-iclvd)' },
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-    if (resp.ok) {
-      const data = await resp.json();
-      const items = (data.results || [])
-        .filter((r) => r && r.url && /^https?:\/\//i.test(r.url) && ((r.width || 0) >= 800 || !r.width))
-        .slice(0, 24)
-        .map((r) => ({
-          id: String(r.id || r.url),
-          title: String(r.title || 'Fondo HD').slice(0, 80),
-          url: r.url,
-          thumbnail: r.thumbnail || r.url,
-          width: Number(r.width) || 0,
-          height: Number(r.height) || 0,
-          creator: String(r.creator || ''),
-          source: String(r.source || 'openverse'),
-        }));
-      if (items.length > 0) return { items };
-    }
-  } catch (err) {
-    clearTimeout(timer);
-    console.warn('[online-media] Openverse error, intentando Wikimedia:', err?.message || err);
-  }
+// Traductor ligero español → inglés para búsquedas de fondos panorámicos HD
+function normalizeOnlineQuery(raw) {
+  const dict = {
+    cielo: 'sky',
+    cielos: 'sky',
+    atardecer: 'sunset',
+    amanecer: 'sunrise',
+    nubes: 'clouds',
+    nube: 'cloud',
+    montana: 'mountain',
+    montanas: 'mountains',
+    bosque: 'forest',
+    luz: 'light',
+    rayos: 'sunbeams',
+    oceano: 'ocean',
+    mar: 'ocean',
+    agua: 'water',
+    lago: 'lake',
+    noche: 'night',
+    estrellas: 'stars',
+    estrellada: 'starry',
+    galaxia: 'galaxy',
+    universo: 'nebula',
+    cruz: 'cross',
+    fe: 'cross sunset',
+    iglesia: 'church',
+    biblia: 'bible',
+    fuego: 'fire',
+    llama: 'flame',
+    paloma: 'dove',
+    pan: 'bread',
+    vino: 'wine',
+    trigo: 'wheat',
+    santa: 'communion',
+    cena: 'bread wine',
+    abstracto: 'abstract',
+    oscuro: 'dark',
+    dorado: 'golden',
+    naturaleza: 'nature',
+    paisaje: 'landscape',
+    flores: 'flowers',
+    campo: 'field',
+    camino: 'road',
+    desierto: 'desert',
+  };
+  const clean = String(raw || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .trim();
+  if (!clean) return 'sunset sky';
+  const words = clean.split(/\s+/).filter(Boolean);
+  const translated = words.map((w) => dict[w] || w).join(' ');
+  return translated || clean;
+}
 
-  // Fallback: Wikimedia Commons API (sin clave)
+async function fetchJsonWithTimeout(url, headers = {}, timeoutMs = 9500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const wikiUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(q)}&gsrlimit=20&prop=imageinfo&iiprop=url|size&iiurlwidth=640&format=json`;
-    const resp = await fetch(wikiUrl, { headers: { 'User-Agent': 'Vision-ICLVD/1.3' } });
-    const data = await resp.json();
-    const pages = Object.values(data?.query?.pages || {});
-    const items = pages
-      .map((p) => {
-        const info = p?.imageinfo?.[0];
-        if (!info || !info.url || !/\.(jpe?g|png|webp)$/i.test(info.url)) return null;
-        return {
-          id: String(p.pageid),
-          title: String(p.title || '').replace(/^File:/i, '').replace(/\.[^.]+$/, ''),
-          url: info.url,
-          thumbnail: info.thumburl || info.url,
-          width: Number(info.width) || 0,
-          height: Number(info.height) || 0,
-          creator: 'Wikimedia Commons',
-          source: 'wikimedia',
-        };
-      })
-      .filter(Boolean);
-    return { items };
+    const resp = await fetch(url, { headers, signal: controller.signal });
+    clearTimeout(timer);
+    if (!resp.ok) return null;
+    return await resp.json();
+  } catch {
+    clearTimeout(timer);
+    return null;
+  }
+}
+
+async function searchWikimediaCommons(query) {
+  const wikiUrl =
+    `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6` +
+    `&gsrsearch=${encodeURIComponent(`${query} filetype:bitmap`)}&gsrlimit=24` +
+    `&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=720&format=json`;
+  const data = await fetchJsonWithTimeout(
+    wikiUrl,
+    { 'User-Agent': 'Vision-ICLVD/1.4 (https://github.com/diazguifforfdy/vision-iclvd)' }
+  );
+  const pages = Object.values(data?.query?.pages || {});
+  return pages
+    .map((p) => {
+      const info = p?.imageinfo?.[0];
+      if (!info || !info.url) return null;
+      const isPhoto = /\.(jpe?g|png|webp)$/i.test(info.url) || /^image\/(jpeg|png|webp)/i.test(info.mime || '');
+      if (!isPhoto) return null;
+      const w = Number(info.width) || 0;
+      const h = Number(info.height) || 0;
+      if (w > 0 && w < 700) return null;
+      if (w > 0 && h > 0 && w < h) return null; // Preferir panorámicas horizontales
+      return {
+        id: `wiki-${p.pageid}`,
+        title: String(p.title || '').replace(/^File:/i, '').replace(/\.[^.]+$/, '').replace(/_/g, ' ').slice(0, 80),
+        url: info.url,
+        thumbnail: info.thumburl || info.url,
+        width: w,
+        height: h,
+        creator: 'Wikimedia Commons',
+        source: 'wikimedia',
+      };
+    })
+    .filter(Boolean);
+}
+
+async function searchOpenverse(query, strictWide = false) {
+  const wideParam = strictWide ? '&aspect_ratio=wide' : '';
+  const url = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(query)}&page_size=28${wideParam}&mature=false`;
+  const data = await fetchJsonWithTimeout(
+    url,
+    { 'User-Agent': 'Vision-ICLVD/1.4 (https://github.com/diazguifforfdy/vision-iclvd)' }
+  );
+  if (!data || !Array.isArray(data.results)) return [];
+  return data.results
+    .filter((r) => {
+      if (!r || !r.url || !/^https?:\/\//i.test(r.url)) return false;
+      const w = Number(r.width) || 0;
+      const h = Number(r.height) || 0;
+      if (w > 0 && w < 750) return false;
+      if (w > 0 && h > 0 && w < h * 1.05) return false;
+      return true;
+    })
+    .slice(0, 24)
+    .map((r) => ({
+      id: `ov-${String(r.id || r.url)}`,
+      title: String(r.title || 'Fondo HD').slice(0, 80),
+      url: r.url,
+      thumbnail: r.thumbnail || r.url,
+      width: Number(r.width) || 0,
+      height: Number(r.height) || 0,
+      creator: String(r.creator || ''),
+      source: String(r.source || 'openverse'),
+    }));
+}
+
+async function searchNasaImages(query) {
+  const url = `https://images-api.nasa.gov/search?q=${encodeURIComponent(query)}&media_type=image&page_size=18`;
+  const data = await fetchJsonWithTimeout(url, { 'User-Agent': 'Vision-ICLVD/1.4' });
+  const rawItems = data?.collection?.items || [];
+  return rawItems
+    .map((item) => {
+      const link = (item.links || []).find((l) => l.render === 'image' && /^https?:\/\//i.test(l.href || ''));
+      const meta = item.data?.[0];
+      if (!link) return null;
+      return {
+        id: `nasa-${meta?.nasa_id || link.href}`,
+        title: String(meta?.title || 'Fondo Cósmico HD').slice(0, 80),
+        url: link.href.replace('~thumb.jpg', '~medium.jpg'),
+        thumbnail: link.href,
+        width: 1920,
+        height: 1080,
+        creator: 'NASA Public Domain',
+        source: 'nasa',
+      };
+    })
+    .filter(Boolean);
+}
+
+// Búsqueda resiliente de fondos panorámicos HD libres de derechos
+// Cascada: Wikimedia Commons + Openverse (con relajación de términos) + NASA Public Domain
+ipcMain.handle('images/search-online', async (_event, rawQuery) => {
+  const original = String(rawQuery || '').trim();
+  if (!original) return { items: [] };
+
+  const normalized = normalizeOnlineQuery(original);
+  const words = normalized.split(/\s+/).filter((w) => w.length > 2);
+  const shortQuery = words.slice(0, 2).join(' ') || normalized;
+  const primaryWord = words[0] || 'landscape';
+
+  const seen = new Set();
+  const collected = [];
+  const appendUnique = (list) => {
+    for (const it of list || []) {
+      if (!it || !it.url || seen.has(it.url)) continue;
+      seen.add(it.url);
+      collected.push(it);
+      if (collected.length >= 24) break;
+    }
+  };
+
+  try {
+    // Intento 1: Wikimedia Commons + Openverse en paralelo con consulta traducida
+    const [wiki1, ov1] = await Promise.all([
+      searchWikimediaCommons(shortQuery),
+      searchOpenverse(shortQuery, false),
+    ]);
+    appendUnique(ov1);
+    appendUnique(wiki1);
+
+    // Intento 2 (relajación automática): si hubo pocos resultados, buscar por palabra clave principal
+    if (collected.length < 6 && primaryWord !== shortQuery) {
+      const [wiki2, ov2] = await Promise.all([
+        searchWikimediaCommons(primaryWord),
+        searchOpenverse(primaryWord, false),
+      ]);
+      appendUnique(wiki2);
+      appendUnique(ov2);
+    }
+
+    // Intento 3: NASA Images (ideal para cielo, estrellas, noche, galaxia, luz, nubes)
+    if (collected.length < 6) {
+      const nasa = await searchNasaImages(shortQuery);
+      appendUnique(nasa);
+    }
+
+    // Intento 4: Respaldo panorámico de naturaleza si la consulta era muy específica
+    if (collected.length === 0) {
+      const fallback = await searchWikimediaCommons('sunset landscape');
+      appendUnique(fallback);
+    }
+
+    if (collected.length === 0) {
+      return { items: [], error: 'No se pudo conectar al catálogo de imágenes. Verifica tu conexión a Internet.' };
+    }
+    return { items: collected.slice(0, 24) };
   } catch (err) {
     return { items: [], error: 'Sin conexión a internet o servicio de imágenes no disponible.' };
   }

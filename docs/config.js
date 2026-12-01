@@ -11,20 +11,19 @@ window.VISION_CONFIG = {
 
   // Versión de respaldo si GitHub API alcanza límite de consultas en la red del visitante
   fallbackRelease: {
-    tag: 'v1.3.0',
-    name: 'Vision ICLVD v1.3.0 — Catálogo +1.390 Mensajes, Multimedia Pro, Portal del Pastor y Resumen PDF',
-    date: '2026-11-30',
+    tag: 'v1.4.0',
+    name: 'Vision ICLVD v1.4.0 — Multiplataforma (Windows/Mac/Linux), Ambientes en Multimedia, Guía Interactiva e Ícono Minimalista',
+    date: '2026-12-01',
     sizeMB: '165.5 MB',
     downloadUrl:
-      'https://github.com/diazguifforfdy/vision-iclvd/releases/latest/download/Vision-ICLVD-Setup-1.3.0.exe',
+      'https://github.com/diazguifforfdy/vision-iclvd/releases/latest/download/Vision-ICLVD-Setup-1.4.0.exe',
     releaseUrl:
       'https://github.com/diazguifforfdy/vision-iclvd/releases/latest',
   },
 
   // === ENLACES DE TU COMUNIDAD Y SOPORTE ===
-  // Pega aquí el enlace de invitación de tu Comunidad/Canal de WhatsApp, Telegram o Discord.
-  // Ejemplo WhatsApp: 'https://chat.whatsapp.com/TU_CODIGO_DE_INVITACION'
-  communityUrl: '',
+  // Comunidad oficial de Vision ICLVD en WhatsApp
+  communityUrl: 'https://chat.whatsapp.com/Hb0SN4NYKJA4rhl8GTOTOX',
   communityLabel: 'Unirme a la Comunidad en WhatsApp',
 
   // Opcional: enlace a tu canal o lista de reproducción de YouTube con mini cursos

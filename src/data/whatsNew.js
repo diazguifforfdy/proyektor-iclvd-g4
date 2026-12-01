@@ -1,27 +1,26 @@
 // Novedades integradas en la app ("Qué hay de nuevo") y parser seguro de Release Notes de GitHub.
 
 export const CURRENT_RELEASE_INFO = {
-  version: '1.3.0',
-  titulo: 'Vision ICLVD v1.3.0',
-  subtitulo: '+1.390 Mensajes, Smart Blur 16:9, Acordes con 1 Clic, Pantalla Completa Remota, Portal del Pastor y Resumen PDF',
+  version: '1.4.0',
+  titulo: 'Vision ICLVD v1.4.0',
+  subtitulo: 'Nuevo Ícono Minimalista, Ambientes en Multimedia, Guía Interactiva de Primer Uso, Fondos Online Mejorados y Soporte Mac/Linux',
   puedesHacer: [
-    'Buscar en el catálogo ampliado de 1.396 mensajes y casi 220.000 párrafos con índice FTS5 compacto y ultra rápido.',
-    'Usar la barra superior unificada en TODAS las secciones (incluyendo Mensajes y Plan): Proyector, WiFi, Ajustes, Reloj, Blackout y Resumen PDF siempre a mano.',
-    'Proyectar cualquier imagen o video en bucle (.mp4, .webm, .mov) con ajuste Smart Blur Fill o Cubrir 16:9 (cero bordes negros en imágenes pequeñas o verticales), arrastrar y soltar archivos, fijar un fondo fijo para todo el culto y buscar fondos HD en línea con 1 clic.',
-    'Colocar acordes en tus alabanzas haciendo clic directamente sobre cualquier palabra (sin barras espaciadoras) o pegar acordes en 2 líneas y pulsar "Auto-combinar 2 líneas".',
-    'Abrir Pantalla Completa (Modo Atril / Monitor) en celulares y tablets con letra gigante, acordes opcionales y pantalla siempre encendida (Wake Lock).',
-    'Conectar al Pastor por WiFi en el nuevo Portal del Pastor (/pastor con QR propio) para revisar los 1.396 mensajes y la Biblia desde su laptop/tablet y agregar citas directamente a la Lista de Culto en cabina.',
-    'Generar automáticamente el Resumen del Culto (alabanzas, versículos, citas de mensajes y audio transcrito) y descargarlo en PDF o copiarlo formateado para WhatsApp.',
+    'Usar los Ambientes Dinámicos (Aurora Esmeralda, Noche Profunda, Azul Celestial, Ámbar Cálido y Vino Suave) directamente desde la pestaña Multimedia con vista previa animada en vivo.',
+    'Alternar al instante entre imágenes, videos, fondos sólidos y ambientes dinámicos sin bloqueos, además del nuevo botón «Quitar Fondo» para volver a pantalla negra limpia con un clic.',
+    'Recorrer la nueva Guía Intuitiva de Primer Uso (también disponible siempre desde el botón ? en la barra izquierda o en Ajustes → Acerca de) con pasos claros y tips de oro para el domingo.',
+    'Explorar la sección ampliada de «Más Información · Origen y Propósito Ministerial» en Acerca de, junto al acceso directo a la Comunidad Oficial de Vision ICLVD en WhatsApp y los Mini Cursos.',
+    'Buscar fondos panorámicos HD en línea escribiendo en español o inglés con motor resiliente (Openverse + Wikimedia Commons + NASA).',
   ],
   correcciones: [
-    'Corregida la proyección de imágenes pequeñas que aparecían centradas con bordes negros (nuevo motor de capas multimedia con Cover 16:9 y Smart Blur).',
-    'Rediseñada la lista de alabanzas en tarjetas compactas de 2 líneas para que los títulos nunca se aprieten ni se encimen en ninguna pantalla.',
-    'Eliminados los botones duplicados en Multimedia y organizadas las vistas rápidas (Todos, Favoritos, Videos, Sólidos y Fondos Online).',
+    'Corregido el fallo en el que al activar un Ambiente Dinámico después de poner una imagen fija, la imagen seguía cubriendo la pantalla.',
+    'Corregido el ícono de imagen rota en el Proyector / Mini PiP al proyectar archivos cuyos nombres contenían paréntesis como "(2)" o "(3)".',
+    'Rediseñado el ícono oficial de Vision ICLVD en formato minimalista con fondo transparente, integrado de forma limpia en la barra lateral, barra de tareas y accesos directos.',
+    'Corregido el buscador de Fondos Online cuando una consulta específica no devolvía resultados.',
   ],
   tenEnCuenta: [
-    'Proyección, Biblia RVR1960, Himnarios y los 1.396 Mensajes funcionan 100% sin Internet.',
-    'Control Remoto, Pantalla Completa Atril y Portal del Pastor funcionan por WiFi local sin necesidad de Internet.',
-    'La búsqueda de Fondos Online y la comprobación de nuevas actualizaciones usan Internet cuando está disponible, y las imágenes descargadas quedan guardadas en tu PC para uso offline.',
+    'Disponible desde esta versión con instaladores oficiales para Windows (.exe), macOS (.dmg para Apple Silicon e Intel) y Linux (.AppImage).',
+    'Proyección, Biblia RVR1960, Himnarios y los 1.396 Mensajes funcionan 100% sin Internet; el Control Remoto, Atril y Portal del Pastor funcionan por WiFi local.',
+    'Únete a nuestra Comunidad Oficial en WhatsApp desde Ajustes → Acerca de para recibir mini cursos, soporte y proponer nuevas funciones.',
   ],
 };
 

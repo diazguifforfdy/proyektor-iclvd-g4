@@ -199,10 +199,10 @@
       const data = await res.json();
 
       const assets = Array.isArray(data.assets) ? data.assets : [];
-      const exeAsset = assets.find((a) => /\.exe$/i.test(a.name || ''));
+      const exeAsset = assets.find((a) => /\.exe$/i.test(a.name || '') && !/blockmap/i.test(a.name || ''));
       const macArmDmg = assets.find((a) => /arm64\.dmg$/i.test(a.name || ''));
-      const macIntelDmg = assets.find((a) => /(x64|intel)\.dmg$/i.test(a.name || ''));
-      const macGenericDmg = assets.find((a) => /\.dmg$/i.test(a.name || ''));
+      const macIntelDmg = assets.find((a) => /\.dmg$/i.test(a.name || '') && !/arm64/i.test(a.name || ''));
+      const macGenericDmg = macArmDmg || macIntelDmg || assets.find((a) => /\.dmg$/i.test(a.name || ''));
       const linuxAsset = assets.find((a) => /\.AppImage$/i.test(a.name || ''));
 
       applyReleaseInfo({

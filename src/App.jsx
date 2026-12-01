@@ -65,7 +65,7 @@ import {
   Layers, Eye, EyeOff, Moon, Zap, Volume2, Palette, BookOpen, Heart, 
   RotateCcw, Pencil, Trash2, Plus, X, ChevronRight, ListMusic, FileText, Sliders,
   ListPlus, ChevronUp, ChevronDown, Megaphone, ExternalLink, QrCode, Monitor, FolderOpen,
-  Languages, Upload, Sparkles, Calendar, Wifi, Star, Film, Globe, Pin
+  Languages, Upload, Sparkles, Calendar, Wifi, Star, Film, Globe, Pin, HelpCircle, Ban
 } from 'lucide-react';
 import { buildSongsIndex } from './search';
 import { buildBibleIndex, suggestBible } from './searchBible';
@@ -83,7 +83,8 @@ import UpdateModal from './components/operator/UpdateModal';
 import SongEditorModal from './components/operator/SongEditorModal';
 import OnlineMediaModal from './components/operator/OnlineMediaModal';
 import ResumenCultoModal from './components/operator/ResumenCultoModal';
-import { isVideoFilename, evaluateImageQuality } from './utils/mediaUtils';
+import OnboardingModal, { ONBOARDING_STORAGE_KEY } from './components/operator/OnboardingModal';
+import { isVideoFilename, evaluateImageQuality, encodeMediaFilename } from './utils/mediaUtils';
 import {
   normalizarNombreHimnario,
   FONDOS_SOLIDOS,
@@ -269,10 +270,18 @@ function Operador() {
     iluminacion, modoImagen, mostrarPieFoto, pieFoto,
     modoBilingue, ambientePreset, transicion, mostrarBarraInferior, modoVentanaProyector,
     favoritosMedia, toggleFavoritoMedia, agregarTranscripcionBitacora,
+    aplicarAmbiente, quitarFondo,
   } = useStore();
 
   const [showOnlineMediaModal, setShowOnlineMediaModal] = useState(false);
   const [showResumenModal, setShowResumenModal] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(() => {
+    try {
+      return window.localStorage.getItem(ONBOARDING_STORAGE_KEY) !== 'done';
+    } catch {
+      return false;
+    }
+  });
   const [isDraggingMedia, setIsDraggingMedia] = useState(false);
   const [mediaDims, setMediaDims] = useState({});
 
@@ -598,6 +607,7 @@ function Operador() {
       imageCategoryFilter &&
       imageCategoryFilter !== 'Todas' &&
       imageCategoryFilter !== '🎨 Fondos Sólidos' &&
+      imageCategoryFilter !== '✨ Ambientes' &&
       imageCategoryFilter !== '⭐ Favoritos' &&
       imageCategoryFilter !== '🎬 Videos'
     ) {
@@ -650,8 +660,8 @@ function Operador() {
     }
   };
 
-  // Construye la URL del protocolo seguro para una imagen o video
-  const imageUrl = (img) => (img ? `iclvd-img://local/${encodeURIComponent(img.filename)}` : '');
+  // Construye la URL del protocolo seguro para una imagen o video (escapando paréntesis para CSS url)
+  const imageUrl = (img) => (img ? `iclvd-img://local/${encodeMediaFilename(img.filename)}` : '');
 
   // Nombre limpio del archivo (sin el prefijo numérico de timestamp)
   const cleanImageName = (filename) => {
@@ -1746,10 +1756,22 @@ function Operador() {
     <div className="w-screen h-screen overflow-hidden flex bg-[#070a0f] text-zinc-100 font-sans select-none relative border border-white/[0.06]">
       
       {/* ============ SIDEBAR DE NAVEGACIÓN (Minimalista Obsidian + Esmeralda) ============ */}
-      <nav className="w-20 bg-[#0b0f17] border-r border-white/[0.06] flex flex-col items-center py-5 gap-3.5 shrink-0">
-        <div className="w-11 h-11 rounded-2xl flex items-center justify-center shadow-lg shadow-emerald-500/15 ring-1 ring-white/10 mb-2 overflow-hidden bg-white/[0.03]">
-          <img src="./icon.png" alt="Vision ICLVD" className="w-full h-full object-contain" />
-        </div>
+      <nav className="w-20 bg-[#0b0f17] border-r border-white/[0.06] flex flex-col items-center py-4 gap-3.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => {
+            setSettingsTab('acerca');
+            setShowSettings(true);
+          }}
+          title="Vision ICLVD — Sobre este software y propósito ministerial"
+          className="group relative w-13 h-13 flex items-center justify-center mb-1.5 transition-transform duration-200 hover:scale-105 cursor-pointer"
+        >
+          <img
+            src="./icon.png"
+            alt="Vision ICLVD"
+            className="w-12 h-12 object-contain drop-shadow-[0_3px_12px_rgba(245,158,11,0.32)] group-hover:drop-shadow-[0_4px_16px_rgba(16,185,129,0.45)] transition-all"
+          />
+        </button>
         
         <button onClick={() => setActiveTab('canciones')} title="Canciones e Himnarios"
           className={`p-3.5 rounded-2xl transition-all ${activeTab === 'canciones' ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40 shadow-[0_0_20px_rgba(16,185,129,0.18)]' : 'text-zinc-500 hover:bg-white/[0.05] hover:text-zinc-200'}`}>
@@ -1761,7 +1783,7 @@ function Operador() {
           <BookOpen size={21} />
         </button>
 
-        <button onClick={() => setActiveTab('images')} title="Media y Fondos"
+        <button onClick={() => setActiveTab('images')} title="Media, Ambientes y Fondos"
           className={`p-3.5 rounded-2xl transition-all ${activeTab === 'images' ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40 shadow-[0_0_20px_rgba(16,185,129,0.18)]' : 'text-zinc-500 hover:bg-white/[0.05] hover:text-zinc-200'}`}>
           <Image size={21} />
         </button>
@@ -1781,7 +1803,15 @@ function Operador() {
           <Megaphone size={21} />
         </button>
 
-        <div className="mt-auto flex flex-col gap-3 pb-3">
+        <div className="mt-auto flex flex-col gap-2.5 pb-2">
+          <button
+            type="button"
+            onClick={() => setShowOnboarding(true)}
+            title="Guía rápida interactiva y tips de uso"
+            className="p-3 rounded-2xl transition-all bg-white/[0.03] text-zinc-400 hover:bg-emerald-500/15 hover:text-emerald-300"
+          >
+            <HelpCircle size={20} />
+          </button>
           <button onClick={toggleBlackout} title="Blackout (B)" className={`p-3.5 rounded-2xl transition-all ${isBlackout ? 'bg-red-600/90 text-white shadow-lg shadow-red-600/25' : 'bg-white/[0.04] text-zinc-400 hover:bg-white/[0.08] hover:text-white'}`}>
             <MonitorOff size={21} />
           </button>
@@ -2241,6 +2271,14 @@ function Operador() {
                   </span>
                 </button>
                 <button
+                  onClick={() => setImageCategoryFilter('✨ Ambientes')}
+                  className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold transition ${imageCategoryFilter === '✨ Ambientes' ? 'bg-teal-600 text-white shadow-lg shadow-teal-600/20' : 'text-zinc-300 hover:bg-zinc-800'}`}
+                >
+                  <Sparkles size={15} className="shrink-0" />
+                  <span className="truncate">Ambientes Dinámicos</span>
+                  <span className="ml-auto text-[10px] opacity-75">{AMBIENT_PRESETS.length}</span>
+                </button>
+                <button
                   onClick={() => setImageCategoryFilter('🎨 Fondos Sólidos')}
                   className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold transition ${imageCategoryFilter === '🎨 Fondos Sólidos' ? 'bg-blue-600 text-white' : 'text-zinc-300 hover:bg-zinc-800'}`}
                 >
@@ -2330,11 +2368,24 @@ function Operador() {
                     <h2 className="text-base font-semibold text-white truncate">
                       {imageCategoryFilter === 'Todas'
                         ? 'Todos los medios'
+                        : imageCategoryFilter === '✨ Ambientes'
+                        ? '✨ Ambientes Dinámicos'
                         : imageCategoryFilter === '🎨 Fondos Sólidos' || imageCategoryFilter === '⭐ Favoritos' || imageCategoryFilter === '🎬 Videos'
                         ? imageCategoryFilter
                         : `📁 ${imageCategoryFilter}`}
                     </h2>
                     <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          quitarFondo();
+                          mostrarAviso('Fondo limpiado: pantalla oscura lista.');
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-red-500/20 border border-zinc-700 hover:border-red-500/40 text-zinc-300 hover:text-red-200 text-[11px] font-semibold transition"
+                        title="Quita cualquier imagen, video o ambiente y deja fondo oscuro limpio"
+                      >
+                        <Ban size={11} /> Quitar Fondo
+                      </button>
                       {fondoPredeterminado && (
                         <button
                           type="button"
@@ -2346,7 +2397,11 @@ function Operador() {
                         </button>
                       )}
                       <span className="text-xs text-zinc-400">
-                        {imageCategoryFilter === '🎨 Fondos Sólidos' ? `${FONDOS_SOLIDOS.length} colores` : `${filteredImages.length} archivos`}
+                        {imageCategoryFilter === '✨ Ambientes'
+                          ? `${AMBIENT_PRESETS.length} ambientes`
+                          : imageCategoryFilter === '🎨 Fondos Sólidos'
+                          ? `${FONDOS_SOLIDOS.length} colores`
+                          : `${filteredImages.length} archivos`}
                       </span>
                     </div>
                   </div>
@@ -2450,7 +2505,82 @@ function Operador() {
                     </div>
                   )}
 
-                  {imageCategoryFilter === '🎨 Fondos Sólidos' ? (
+                  {imageCategoryFilter === '✨ Ambientes' ? (
+                    <div className="space-y-4">
+                      <p className="text-xs text-zinc-400">
+                        Selecciona un ambiente dinámico animado para proyectar detrás de tus alabanzas, Biblia o mensajes. Al activarlo se quita automáticamente cualquier imagen fija previa.
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {AMBIENT_PRESETS.map((preset) => {
+                          const isActive =
+                            ambientePreset === preset.id &&
+                            (!fondo || !String(fondo).includes('url('));
+                          return (
+                            <div
+                              key={preset.id}
+                              className={`group rounded-2xl overflow-hidden border transition ${
+                                isActive
+                                  ? 'border-emerald-400 ring-2 ring-emerald-500/35 bg-emerald-500/10'
+                                  : 'border-zinc-800 hover:border-zinc-600 bg-zinc-900/60'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  aplicarAmbiente(preset.id);
+                                  mostrarAviso(
+                                    preset.id === 'ninguno'
+                                      ? 'Ambiente desactivado: fondo oscuro limpio.'
+                                      : `Ambiente «${preset.nombre}» aplicado al proyector.`
+                                  );
+                                }}
+                                className="relative w-full aspect-video overflow-hidden bg-[#030507] cursor-pointer block"
+                              >
+                                {preset.id === 'ninguno' ? (
+                                  <div className="absolute inset-0 flex items-center justify-center text-xs text-zinc-500 font-medium">
+                                    Fondo negro puro
+                                  </div>
+                                ) : (
+                                  <AmbientBackground preset={preset.id} preview />
+                                )}
+                                {isActive && (
+                                  <span className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-emerald-500 text-zinc-950 text-[10px] font-extrabold uppercase tracking-wider shadow">
+                                    Activo
+                                  </span>
+                                )}
+                              </button>
+                              <div className="p-3 flex items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="text-xs font-bold text-zinc-100 truncate">{preset.nombre}</div>
+                                  <div className="text-[10px] text-zinc-400">
+                                    {preset.id === 'ninguno' ? 'Sin animación' : 'Movimiento GPU suave'}
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    aplicarAmbiente(preset.id);
+                                    mostrarAviso(
+                                      preset.id === 'ninguno'
+                                        ? 'Ambiente desactivado: fondo oscuro limpio.'
+                                        : `Ambiente «${preset.nombre}» aplicado al proyector.`
+                                    );
+                                  }}
+                                  className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition shrink-0 ${
+                                    isActive
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'bg-zinc-800 hover:bg-emerald-600 text-zinc-200 hover:text-white'
+                                  }`}
+                                >
+                                  {isActive ? 'En uso' : 'Usar'}
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : imageCategoryFilter === '🎨 Fondos Sólidos' ? (
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
                       {FONDOS_SOLIDOS.map((c, i) => (
                         <div key={i} className="rounded-2xl overflow-hidden border border-zinc-700 bg-zinc-800/40 hover:border-zinc-500 transition">
@@ -2733,6 +2863,7 @@ function Operador() {
           onToggleRemote={toggleRemoteServer}
           onUpdateRemotePin={updateRemotePin}
           onOpenWhatsNew={() => setShowWhatsNewModal(true)}
+          onOpenOnboarding={() => setShowOnboarding(true)}
         />
       )}
 
@@ -2828,6 +2959,14 @@ function Operador() {
         <ResumenCultoModal
           onClose={() => setShowResumenModal(false)}
           onNotify={mostrarAviso}
+        />
+      )}
+
+      {/* Modal: Guía Intuitiva de Primer Uso (Onboarding Interactivo) */}
+      {showOnboarding && !showUpdateModal && !showWhatsNewModal && (
+        <OnboardingModal
+          onClose={() => setShowOnboarding(false)}
+          onJumpToTab={(tab) => setActiveTab(tab)}
         />
       )}
 

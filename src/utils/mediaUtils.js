@@ -13,16 +13,31 @@ export function isVideoFilename(filename = '') {
 }
 
 /**
+ * Codifica de forma segura un nombre de archivo para usarlo dentro de CSS url('...'),
+ * escapando paréntesis y comillas que encodeURIComponent deja sin escapar (ej. "foto (2).jpg").
+ */
+export function encodeMediaFilename(filename = '') {
+  return encodeURIComponent(String(filename || '')).replace(
+    /[!'()*]/g,
+    (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase()
+  );
+}
+
+/**
  * Extrae información estructurada del campo `fondo` del store.
  * Soporta:
  *   - Color sólido o gradiente CSS: "#05090b", "linear-gradient(...)"
- *   - Imagen/video como fondo de letra: "linear-gradient(rgba(0,0,0,0.55), ...), url('iclvd-img://local/foto.jpg')"
+ *   - Imagen/video como fondo de letra: "linear-gradient(rgba(0,0,0,0.55), ...), url('iclvd-img://local/foto%20(2).jpg')"
  *   - Imagen/video proyectado solo: "url('iclvd-img://local/foto.jpg')"
  */
 export function parseFondo(fondo) {
   const raw = String(fondo || '').trim();
-  const urlMatch = raw.match(/url\(\s*['"]?([^'")]+)['"]?\s*\)/i);
-  if (!urlMatch) {
+  const urlMatch =
+    raw.match(/url\(\s*'([^']+)'\s*\)/i) ||
+    raw.match(/url\(\s*"([^"]+)"\s*\)/i) ||
+    raw.match(/url\(\s*([^)\s]+)\s*\)/i);
+
+  if (!urlMatch || !urlMatch[1]) {
     return {
       kind: 'solid',
       cssBackground: raw || '#05090b',
@@ -31,7 +46,7 @@ export function parseFondo(fondo) {
     };
   }
 
-  const mediaUrl = urlMatch[1];
+  const mediaUrl = urlMatch[1].trim();
   const hasDarkVeil = /linear-gradient\s*\(\s*rgba\(\s*0\s*,\s*0\s*,\s*0/i.test(raw);
   const kind = isVideoUrl(mediaUrl) ? 'video' : 'image';
 
