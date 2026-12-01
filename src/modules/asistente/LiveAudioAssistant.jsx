@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Mic, MicOff, MonitorSpeaker, Sparkles, ChevronDown, ChevronUp,
-  BookOpen, FileText, Play, ListPlus, Settings2, Trash2, Send, Volume2, Radio
+  BookOpen, FileText, Play, ListPlus, Settings2, Trash2, Send, Volume2, Radio,
+  Music, Zap,
 } from 'lucide-react';
 import { detectBibleReferences, extractSermonTopics } from './sermonDetector';
+import { detectSungSong, detectActiveStanzaIndex } from './autoFollowEngine';
 import { getEnglishBookName, getEnglishVerseAsync } from '../biblia/bilingualBible';
 import { suggestBible } from '../../searchBible';
 
@@ -27,9 +29,14 @@ function saveAudioConfig(cfg) {
 
 export default function LiveAudioAssistant({
   bibliaData = [],
+  allSongs = [],
+  activeSongStanzas = [],
+  activeStanzaIndex = -1,
   modoBilingue = false,
   onProjectVerse,
   onProjectQuote,
+  onSelectSong,
+  onSelectStanza,
   onAddToSetlist,
   onTranscriptChunk,
   onNotify,
@@ -37,6 +44,9 @@ export default function LiveAudioAssistant({
   const savedCfg = loadAudioConfig() || {};
   const [expanded, setExpanded] = useState(false);
   const [showConfig, setShowConfig] = useState(false);
+
+  // Modo del asistente: 'sugerir' (Copiloto seguro) | 'auto-biblia' | 'auto-culto' (Biblia + estrofas auto)
+  const [autoMode, setAutoMode] = useState(savedCfg.autoMode || 'sugerir');
 
   // Fuente de audio y motor de transcripción
   const [sourceMode, setSourceMode] = useState(savedCfg.sourceMode || 'system'); // 'system' (Zoom/PC loopback) | 'mic'
@@ -59,6 +69,7 @@ export default function LiveAudioAssistant({
   const [topics, setTopics] = useState([]);
   const [bibleSuggestions, setBibleSuggestions] = useState([]);
   const [messageSuggestions, setMessageSuggestions] = useState([]);
+  const [songSuggestions, setSongSuggestions] = useState([]);
 
   const streamRef = useRef(null);
   const audioCtxRef = useRef(null);
@@ -70,9 +81,12 @@ export default function LiveAudioAssistant({
   const peakEnergyRef = useRef(0);
   const listeningRef = useRef(false);
   const lastQueryRef = useRef('');
+  const lastAutoVerseRef = useRef('');
+  const lastAutoStanzaTsRef = useRef(0);
 
   useEffect(() => {
     saveAudioConfig({
+      autoMode,
       sourceMode,
       sttMode,
       whisperEndpoint,
@@ -81,7 +95,7 @@ export default function LiveAudioAssistant({
       language,
       selectedDeviceId,
     });
-  }, [sourceMode, sttMode, whisperEndpoint, whisperApiKey, whisperModel, language, selectedDeviceId]);
+  }, [autoMode, sourceMode, sttMode, whisperEndpoint, whisperApiKey, whisperModel, language, selectedDeviceId]);
 
   const refreshDevices = useCallback(async () => {
     try {
@@ -95,7 +109,7 @@ export default function LiveAudioAssistant({
     refreshDevices();
   }, [refreshDevices]);
 
-  // Analiza la transcripción acumulada (últimos ~450 caracteres) para detectar citas y tema
+  // Analiza la transcripción acumulada (últimos ~450 caracteres) para detectar citas, alabanzas, estrofas y tema
   const analyzeTranscript = useCallback(async (fullText) => {
     const recent = String(fullText || '').slice(-450);
     if (!recent.trim()) return;
@@ -103,11 +117,53 @@ export default function LiveAudioAssistant({
     // 1) Referencias bíblicas explícitas (100% offline, instantáneo)
     const explicitRefs = detectBibleReferences(recent, bibliaData);
 
-    // 2) Extracción de temas/palabras clave del sermón
+    // 1b) Modo Automático Bíblico: proyecta sola la última cita explícita de alta confianza
+    if ((autoMode === 'auto-biblia' || autoMode === 'auto-culto') && explicitRefs.length > 0 && onProjectVerse) {
+      const latest = explicitRefs[explicitRefs.length - 1];
+      if (latest && latest.ref && latest.ref !== lastAutoVerseRef.current) {
+        lastAutoVerseRef.current = latest.ref;
+        let enText = '';
+        let enRef = '';
+        if (modoBilingue) {
+          try {
+            enText = await getEnglishVerseAsync(latest.book, latest.chapter, latest.verse);
+            enRef = `${getEnglishBookName(latest.book)} ${latest.chapter}:${latest.verse}`;
+          } catch { /* ignore */ }
+        }
+        onProjectVerse(latest.text, latest.ref, enText, enRef);
+        onNotify?.(`⚡ Auto Biblia proyectó: ${latest.ref}`);
+      }
+    }
+
+    // 2) Detección de Alabanza cantada en vivo ("¿Qué está cantando el director?")
+    if (Array.isArray(allSongs) && allSongs.length > 0) {
+      const detectedSongs = detectSungSong(recent, allSongs, 3);
+      setSongSuggestions(detectedSongs);
+    }
+
+    // 2b) Auto-Follow de estrofas en la canción activa (solo en modo 'auto-culto')
+    if (
+      autoMode === 'auto-culto' &&
+      Array.isArray(activeSongStanzas) &&
+      activeSongStanzas.length > 1 &&
+      onSelectStanza
+    ) {
+      const now = Date.now();
+      if (now - lastAutoStanzaTsRef.current >= 2600) {
+        const match = detectActiveStanzaIndex(recent, activeSongStanzas, activeStanzaIndex);
+        if (match && match.index !== activeStanzaIndex) {
+          lastAutoStanzaTsRef.current = now;
+          onSelectStanza(match.index);
+          onNotify?.(`🎵 Auto-Estrofa avanzó a la diapositiva ${match.index + 1}`);
+        }
+      }
+    }
+
+    // 3) Extracción de temas/palabras clave del sermón
     const { keywords, query } = extractSermonTopics(recent, 5);
     setTopics(keywords);
 
-    // 3) Si no hubo cita exacta, busca versículos temáticos en el índice local de la Biblia
+    // 4) Si no hubo cita exacta, busca versículos temáticos en el índice local de la Biblia
     let combinedVerses = [...explicitRefs];
     if (query && combinedVerses.length < 4) {
       try {
@@ -129,7 +185,7 @@ export default function LiveAudioAssistant({
     }
     setBibleSuggestions(combinedVerses.slice(0, 5));
 
-    // 4) Consulta discreta a mensajes.db (FTS5) cuando cambia el tema
+    // 5) Consulta discreta a mensajes.db (FTS5) cuando cambia el tema
     if (query && query !== lastQueryRef.current && window.electronAPI?.mensajes?.buscar) {
       lastQueryRef.current = query;
       try {
@@ -139,7 +195,7 @@ export default function LiveAudioAssistant({
         }
       } catch { /* ignore */ }
     }
-  }, [bibliaData]);
+  }, [bibliaData, allSongs, activeSongStanzas, activeStanzaIndex, autoMode, modoBilingue, onProjectVerse, onSelectStanza, onNotify]);
 
   useEffect(() => {
     if (!transcript.trim()) return;
@@ -388,7 +444,7 @@ export default function LiveAudioAssistant({
     if (onProjectQuote) onProjectQuote(cleanSnippet, title);
   };
 
-  const totalSuggestions = bibleSuggestions.length + messageSuggestions.length;
+  const totalSuggestions = bibleSuggestions.length + messageSuggestions.length + songSuggestions.length;
 
   return (
     <div className="border-t border-white/[0.07] bg-[#090d14]/95 backdrop-blur-xl transition-all">
@@ -401,11 +457,48 @@ export default function LiveAudioAssistant({
               ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.2)]'
               : 'bg-white/[0.04] border-white/[0.08] text-zinc-300 hover:bg-white/[0.08] hover:text-white'
           }`}
-          title="Conectar al audio del PC/Zoom o micrófono para sugerencias discretas"
+          title="Conectar al audio del PC/Zoom o micrófono para sugerencias y modo automático"
         >
           {listening ? <Radio size={14} className="animate-pulse text-emerald-400" /> : <MonitorSpeaker size={14} className="text-emerald-400" />}
-          <span>{listening ? 'Escuchando Sermón' : 'Asistente Audio (Zoom/PC)'}</span>
+          <span>{listening ? 'Escuchando Culto' : 'Asistente Audio (Zoom/PC)'}</span>
         </button>
+
+        {/* Selector de Modo: Copiloto (Sugerir) | Auto Biblia | Auto Culto */}
+        <div
+          className="inline-flex items-center rounded-lg bg-white/[0.04] border border-white/[0.08] p-0.5 shrink-0"
+          title="Elige si el asistente solo sugiere, proyecta citas bíblicas automáticamente o también sigue estrofas"
+        >
+          {[
+            ['sugerir', 'Copiloto'],
+            ['auto-biblia', 'Auto Biblia'],
+            ['auto-culto', 'Auto Culto'],
+          ].map(([modeId, label]) => (
+            <button
+              key={modeId}
+              type="button"
+              onClick={() => {
+                setAutoMode(modeId);
+                onNotify?.(
+                  modeId === 'sugerir'
+                    ? 'Modo Copiloto: sugiere alabanzas y versículos para proyectar con 1 clic.'
+                    : modeId === 'auto-biblia'
+                    ? '⚡ Auto Biblia activo: proyectará citas bíblicas explícitas al escucharlas.'
+                    : '⚡ Auto Culto activo: proyecta citas bíblicas y avanza estrofas de la alabanza activa.'
+                );
+              }}
+              className={`px-2 py-1 rounded-md text-[10px] font-bold transition inline-flex items-center gap-1 ${
+                autoMode === modeId
+                  ? modeId === 'sugerir'
+                    ? 'bg-zinc-700 text-white'
+                    : 'bg-amber-500/25 text-amber-200 border border-amber-500/40'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              {modeId !== 'sugerir' && <Zap size={10} />}
+              {label}
+            </button>
+          ))}
+        </div>
 
         {/* VU meter discreto */}
         {listening && (
@@ -588,6 +681,44 @@ export default function LiveAudioAssistant({
             <p className="text-[11px] text-zinc-400 bg-white/[0.02] border border-white/[0.05] rounded-lg px-3 py-1.5 line-clamp-2 italic">
               “{transcript.slice(-260)}”
             </p>
+          )}
+
+          {/* Alabanzas detectadas en vivo (cambio de última hora) */}
+          {songSuggestions.length > 0 && (
+            <div className="p-2.5 rounded-xl bg-amber-500/[0.08] border border-amber-500/30 space-y-1.5">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-amber-300">
+                <Music size={12} /> Alabanza detectada en vivo (¿cambió el canto?)
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {songSuggestions.map((item, idx) => (
+                  <div
+                    key={`${item.song.titulo}-${idx}`}
+                    className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-950/70 border border-amber-500/25 text-xs"
+                  >
+                    <span className="font-bold text-amber-100 truncate max-w-[200px]">{item.song.titulo}</span>
+                    <span className="text-[10px] font-mono text-amber-300/80">{item.confidence}%</span>
+                    {onSelectSong && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectSong(item.song, false)}
+                        className="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[10px] font-semibold transition"
+                      >
+                        Abrir
+                      </button>
+                    )}
+                    {onSelectSong && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectSong(item.song, true)}
+                        className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold transition"
+                      >
+                        Proyectar
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
 
           {/* Columnas de sugerencias discretas: Versículos | Citas de Mensajes */}

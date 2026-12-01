@@ -84,6 +84,7 @@ import SongEditorModal from './components/operator/SongEditorModal';
 import OnlineMediaModal from './components/operator/OnlineMediaModal';
 import ResumenCultoModal from './components/operator/ResumenCultoModal';
 import OnboardingModal, { ONBOARDING_STORAGE_KEY } from './components/operator/OnboardingModal';
+import EstudioBiblicoModal from './components/operator/EstudioBiblicoModal';
 import { isVideoFilename, evaluateImageQuality, encodeMediaFilename } from './utils/mediaUtils';
 import {
   normalizarNombreHimnario,
@@ -275,6 +276,7 @@ function Operador() {
 
   const [showOnlineMediaModal, setShowOnlineMediaModal] = useState(false);
   const [showResumenModal, setShowResumenModal] = useState(false);
+  const [showEstudioModal, setShowEstudioModal] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(() => {
     try {
       return window.localStorage.getItem(ONBOARDING_STORAGE_KEY) !== 'done';
@@ -1759,6 +1761,7 @@ function Operador() {
       <nav className="w-20 bg-[#0b0f17] border-r border-white/[0.06] flex flex-col items-center py-4 gap-3.5 shrink-0">
         <button
           type="button"
+          data-settings-toggle="true"
           onClick={() => {
             setSettingsTab('acerca');
             setShowSettings(true);
@@ -1815,7 +1818,7 @@ function Operador() {
           <button onClick={toggleBlackout} title="Blackout (B)" className={`p-3.5 rounded-2xl transition-all ${isBlackout ? 'bg-red-600/90 text-white shadow-lg shadow-red-600/25' : 'bg-white/[0.04] text-zinc-400 hover:bg-white/[0.08] hover:text-white'}`}>
             <MonitorOff size={21} />
           </button>
-          <button onClick={() => setShowSettings(!showSettings)} title="Estilos, Control Remoto WiFi y Configuración" className={`p-3.5 rounded-2xl transition-all ${showSettings ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40' : 'bg-white/[0.04] text-zinc-400 hover:bg-white/[0.08] hover:text-white'}`}>
+          <button data-settings-toggle="true" onClick={() => setShowSettings(!showSettings)} title="Estilos, Control Remoto WiFi y Configuración" className={`p-3.5 rounded-2xl transition-all ${showSettings ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40' : 'bg-white/[0.04] text-zinc-400 hover:bg-white/[0.08] hover:text-white'}`}>
             <Settings size={21} />
           </button>
         </div>
@@ -1970,6 +1973,7 @@ function Operador() {
               <span className="hidden lg:inline">Resumen</span>
             </button>
             <button
+              data-settings-toggle="true"
               onClick={abrirAjustesRemoto}
               title="Conectar celular, tablet o Portal del Pastor por WiFi"
               className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-semibold transition ${
@@ -1989,6 +1993,7 @@ function Operador() {
               <Monitor size={14} /> {proyectorAbierto ? 'Proyector ON' : 'Proyector'}
             </button>
             <button
+              data-settings-toggle="true"
               onClick={() => { setSettingsTab('estilos'); setShowSettings(!showSettings); }}
               title="Personalizar estilos y pantalla"
               className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-semibold transition ${showSettings && settingsTab === 'estilos' ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' : 'bg-white/[0.04] border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08]'}`}
@@ -2454,12 +2459,22 @@ function Operador() {
                         ))}
                       </select>
 
+                      {/* Modo Estudio: Conexiones Biblia <-> Folletos + Bosquejo del Pastor */}
+                      <button
+                        type="button"
+                        onClick={() => setShowEstudioModal(true)}
+                        title="Ver en qué folletos se cita este pasaje bíblico y armar bosquejo de estudio"
+                        className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-500/35 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 text-xs font-bold transition"
+                      >
+                        <Sparkles size={13} /> Estudio ↔ Folletos
+                      </button>
+
                       {/* Control Bilingüe Español arriba / Inglés abajo */}
                       <button
                         type="button"
                         onClick={() => setEstado({ modoBilingue: !modoBilingue })}
                         title="Proyectar Español arriba e Inglés (KJV) debajo en cada versículo"
-                        className={`ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition ${
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition ${
                           modoBilingue
                             ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.18)]'
                             : 'bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-white hover:bg-white/[0.08]'
@@ -2496,7 +2511,10 @@ function Operador() {
               }`}
             >
               {activeTab === 'alertas' ? (
-                <ConsolaAlertas />
+                <ConsolaAlertas
+                  remoteActive={remoteStatus.running}
+                  onOpenRemoteSettings={abrirAjustesRemoto}
+                />
               ) : activeTab === 'images' ? (
                 <div className="space-y-4">
                   {isDraggingMedia && (
@@ -2828,9 +2846,12 @@ function Operador() {
       )}
       </div>
 
-      {/* ASISTENTE DE AUDIO EN VIVO (ZOOM / PC / MICRÓFONO) — Discreto en la base */}
+      {/* ASISTENTE DE AUDIO EN VIVO (ZOOM / PC / MICRÓFONO + MODO AUTOMÁTICO / COPILOTO) */}
       <LiveAudioAssistant
         bibliaData={bibliaData}
+        allSongs={allSongs}
+        activeSongStanzas={selectedSongStanzas}
+        activeStanzaIndex={selectedSongStanzas.findIndex((s) => s === texto || (typeof s === 'object' && s?.texto === texto))}
         modoBilingue={modoBilingue}
         onProjectVerse={(esText, esRef, enText, enRef) => {
           enviarTexto(esText, esRef, {
@@ -2842,6 +2863,22 @@ function Operador() {
         onProjectQuote={(quoteText, quoteTitle) => {
           enviarTexto(quoteText, quoteTitle, { etiquetaSeccion: 'MENSAJE' });
         }}
+        onSelectSong={(song, projectFirst = false) => {
+          if (!song) return;
+          setActiveTab('canciones');
+          setCancionSeleccionada(song);
+          if (projectFirst) {
+            proyectarEstrofa(song, 0);
+            mostrarAviso(`🎵 Proyectando alabanza detectada: ${song.titulo}`);
+          } else {
+            mostrarAviso(`🎵 Alabanza abierta en cabina: ${song.titulo}`);
+          }
+        }}
+        onSelectStanza={(idx) => {
+          if (cancionSeleccionada && idx >= 0) {
+            proyectarEstrofa(cancionSeleccionada, idx);
+          }
+        }}
         onAddToSetlist={(item) => {
           agregarAListaCulto(item);
           mostrarAviso(`Agregado a Lista de Culto: ${item.titulo}`);
@@ -2851,7 +2888,7 @@ function Operador() {
       />
       </div>
 
-      {/* Panel inferior: Configuración (Estilos y Pantalla / Control Remoto WiFi / Acerca de & Respaldos) */}
+      {/* Panel lateral vertical: Configuración (Estilos y Pantalla / Control Remoto WiFi / Acerca de & Respaldos) */}
       {showSettings && (
         <SettingsDrawer
           settingsTab={settingsTab}
@@ -2912,7 +2949,7 @@ function Operador() {
         </div>
       )}
 
-      {/* Modal: Editor Visual Amigable de Canciones y Acordes (Clic en Palabra + Auto-combinar 2 líneas) */}
+      {/* Modal: Editor Visual Amigable de Canciones y Acordes (Clic en Palabra + Auto-combinar 2 líneas + YouTube/WhatsApp) */}
       {(showForm || editingSongIndex !== null) && (
         <SongEditorModal
           isEditing={editingSongIndex !== null}
@@ -2936,7 +2973,7 @@ function Operador() {
         />
       )}
 
-      {/* Modal: Buscador de Fondos HD en Línea */}
+      {/* Modal: Buscador de Fondos HD y Recursos de Enseñanza Bíblica */}
       {showOnlineMediaModal && (
         <OnlineMediaModal
           targetCategory={getTargetMediaFolder()}
@@ -2958,6 +2995,22 @@ function Operador() {
       {showResumenModal && (
         <ResumenCultoModal
           onClose={() => setShowResumenModal(false)}
+          onNotify={mostrarAviso}
+        />
+      )}
+
+      {/* Modal: Modo Estudio Bíblico & Conexiones con Folletos */}
+      {showEstudioModal && (
+        <EstudioBiblicoModal
+          initialBook={selectedBook}
+          initialChapter={selectedChapter}
+          initialVerse={selectedVerse}
+          initialVerseText={
+            currentChapterVerses[selectedVerse - 1]?.text ||
+            currentChapterVerses[selectedVerse - 1] ||
+            ''
+          }
+          onClose={() => setShowEstudioModal(false)}
           onNotify={mostrarAviso}
         />
       )}

@@ -51,17 +51,19 @@ function getLocalIPv4Addresses() {
 }
 
 class RemoteServer {
-  constructor({ onCommand, onClientsChange, queryMensajes, queryBible } = {}) {
+  constructor({ onCommand, onClientsChange, onChatMessage, queryMensajes, queryBible } = {}) {
     this.server = null;
     this.running = false;
     this.port = 3550;
     this.pin = '';
     this.onCommand = typeof onCommand === 'function' ? onCommand : () => {};
     this.onClientsChange = typeof onClientsChange === 'function' ? onClientsChange : () => {};
+    this.onChatMessage = typeof onChatMessage === 'function' ? onChatMessage : () => {};
     this.queryMensajes = typeof queryMensajes === 'function' ? queryMensajes : null;
     this.queryBible = typeof queryBible === 'function' ? queryBible : null;
     this.clients = new Map(); // clientId -> { id, res, ip, role, device, connectedAt }
     this.nextClientId = 1;
+    this.chatMessages = []; // Mensajes internos en red local (nunca se proyectan al público)
     this.latestState = {
       texto: 'Dios te bendiga, eres Bienvenido',
       textoConAcordes: 'Dios te bendiga, eres Bienvenido',
@@ -80,6 +82,35 @@ class RemoteServer {
       stageTimer: { running: false, durationSec: 1800, remainingSec: 1800, label: 'Predicación', endsAt: null },
     };
     this.keepAliveTimer = null;
+  }
+
+  addChatMessage({ from = 'Cabina', fromRole = 'cabina', channel = 'todos', text = '' } = {}) {
+    const cleanText = String(text || '').trim().slice(0, 360);
+    if (!cleanText) return null;
+    const allowedChannels = new Set(['todos', 'musicos', 'pastor', 'cabina']);
+    const safeChannel = allowedChannels.has(channel) ? channel : 'todos';
+    const now = Date.now();
+    const msg = {
+      id: `${now}-${Math.random().toString(36).slice(2, 6)}`,
+      ts: now,
+      hora: new Date(now).toTimeString().slice(0, 5),
+      from: String(from || 'Equipo').trim().slice(0, 36),
+      fromRole: String(fromRole || 'cabina').slice(0, 20),
+      channel: safeChannel,
+      text: cleanText,
+    };
+    this.chatMessages.push(msg);
+    if (this.chatMessages.length > 120) {
+      this.chatMessages = this.chatMessages.slice(-120);
+    }
+    this._broadcast('chat', msg);
+    this.onChatMessage(msg);
+    return msg;
+  }
+
+  clearChatMessages() {
+    this.chatMessages = [];
+    this._broadcast('chat_history', []);
   }
 
   _readUiHtml(filename = 'remote-ui.html') {
@@ -359,12 +390,45 @@ class RemoteServer {
         this.clients.set(id, client);
         this._notifyClientsChange();
 
-        // Envía estado inicial de inmediato
+        // Envía estado inicial e historial del chat interno de inmediato
         res.write(`event: state\ndata: ${JSON.stringify({ ...this.latestState, pinRequired: Boolean(this.pin) })}\n\n`);
+        res.write(`event: chat_history\ndata: ${JSON.stringify(this.chatMessages)}\n\n`);
 
         req.on('close', () => {
           this.clients.delete(id);
           this._notifyClientsChange();
+        });
+        return;
+      }
+
+      // 4b) Chat Interno en Red Local (Cabina <-> Músicos <-> Pastor, jamás se proyecta al público)
+      if (req.method === 'GET' && pathname === '/api/chat') {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ messages: this.chatMessages }));
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/chat') {
+        let body = '';
+        req.on('data', (chunk) => {
+          body += chunk;
+          if (body.length > 16384) req.destroy();
+        });
+        req.on('end', () => {
+          try {
+            const parsed = JSON.parse(body || '{}');
+            const msg = this.addChatMessage(parsed);
+            if (!msg) {
+              res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+              res.end(JSON.stringify({ ok: false, error: 'Mensaje vacío.' }));
+              return;
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: true, message: msg }));
+          } catch {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'JSON inválido.' }));
+          }
         });
         return;
       }

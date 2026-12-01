@@ -24,12 +24,26 @@ export const FONDOS_SOLIDOS = [
 export const FUENTES = [
   'Montserrat, sans-serif',
   'Inter, system-ui, sans-serif',
-  'Arial, sans-serif',
+  'Segoe UI, system-ui, sans-serif',
+  'Trebuchet MS, sans-serif',
   'Verdana, sans-serif',
-  'Impact, sans-serif',
+  'Arial, sans-serif',
+  'Impact, Haettenschweiler, sans-serif',
   'Georgia, serif',
+  'Palatino Linotype, Book Antiqua, serif',
+  'Garamond, Georgia, serif',
   'Times New Roman, serif',
+  'Cambria, Georgia, serif',
   'Courier New, monospace',
+];
+
+export const TRANSICIONES_PROYECTOR = [
+  { id: 'fade', label: 'Fundido suave', desc: 'Aparición elegante y serena' },
+  { id: 'rise', label: 'Elevación editorial', desc: 'Sube suavemente con desvanecimiento' },
+  { id: 'blur-in', label: 'Enfoque cinematográfico', desc: 'Se enfoca con claridad desde desenfoque sutil' },
+  { id: 'slide', label: 'Deslizar discreto', desc: 'Movimiento corto hacia arriba' },
+  { id: 'zoom', label: 'Zoom sutil', desc: 'Acercamiento ligero al proyectar' },
+  { id: 'none', label: 'Instantánea', desc: 'Cambio inmediato sin animación' },
 ];
 
 // Extrae el número inicial de un título de himno ("150.- por fe" -> 150)

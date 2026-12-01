@@ -1,26 +1,29 @@
 // Novedades integradas en la app ("Qué hay de nuevo") y parser seguro de Release Notes de GitHub.
 
 export const CURRENT_RELEASE_INFO = {
-  version: '1.4.0',
-  titulo: 'Vision ICLVD v1.4.0',
-  subtitulo: 'Nuevo Ícono Minimalista, Ambientes en Multimedia, Guía Interactiva de Primer Uso, Fondos Online Mejorados y Soporte Mac/Linux',
+  version: '1.5.0',
+  titulo: 'Vision ICLVD v1.5.0',
+  subtitulo: 'Folletos Únicos (50 en 50), Ajustes Verticales, Chat Interno WiFi, YouTube/WhatsApp, Mapas Bíblicos, Estudio y Modo Automático',
   puedesHacer: [
-    'Usar los Ambientes Dinámicos (Aurora Esmeralda, Noche Profunda, Azul Celestial, Ámbar Cálido y Vino Suave) directamente desde la pestaña Multimedia con vista previa animada en vivo.',
-    'Alternar al instante entre imágenes, videos, fondos sólidos y ambientes dinámicos sin bloqueos, además del nuevo botón «Quitar Fondo» para volver a pantalla negra limpia con un clic.',
-    'Recorrer la nueva Guía Intuitiva de Primer Uso (también disponible siempre desde el botón ? en la barra izquierda o en Ajustes → Acerca de) con pasos claros y tips de oro para el domingo.',
-    'Explorar la sección ampliada de «Más Información · Origen y Propósito Ministerial» en Acerca de, junto al acceso directo a la Comunidad Oficial de Vision ICLVD en WhatsApp y los Mini Cursos.',
-    'Buscar fondos panorámicos HD en línea escribiendo en español o inglés con motor resiliente (Openverse + Wikimedia Commons + NASA).',
+    'Navegar los 1.183 folletos 100% únicos (213 duplicados eliminados) con paginación instantánea de 50 en 50.',
+    'Usar el nuevo Panel Vertical de Ajustes que se despliega suavemente a un lado sin tapar tus alabanzas y se oculta al hacer clic afuera.',
+    'Chatear en privado por WiFi local (Intercom en Alertas & Notas, Atril de Músicos y Portal del Pastor) con avisos por área que jamás interrumpen la pantalla pública.',
+    'Importar letras de alabanzas pegando un link de YouTube o limpiando mensajes de WhatsApp en un clic desde el editor de canciones.',
+    'Explorar Mapas Bíblicos, Tabernáculo, Viajes de Pablo y escenas históricas libres de derechos en Fondos Online, además de nuevas fuentes y animaciones de texto.',
+    'Abrir «Estudio ↔ Folletos» en la Biblia para ver automáticamente en qué folletos se cita un pasaje y armar el bosquejo pastoral para el culto.',
+    'Activar Copiloto, Auto Biblia o Auto Culto en el Asistente de Audio para detectar alabanzas cantadas en vivo, avanzar estrofas y proyectar citas bíblicas.',
+    'Usar los Ambientes Dinámicos directo desde Multimedia, el botón «Quitar Fondo», la Guía Interactiva de Primer Uso y el nuevo ícono minimalista transparente.',
   ],
   correcciones: [
-    'Corregido el fallo en el que al activar un Ambiente Dinámico después de poner una imagen fija, la imagen seguía cubriendo la pantalla.',
-    'Corregido el ícono de imagen rota en el Proyector / Mini PiP al proyectar archivos cuyos nombres contenían paréntesis como "(2)" o "(3)".',
-    'Rediseñado el ícono oficial de Vision ICLVD en formato minimalista con fondo transparente, integrado de forma limpia en la barra lateral, barra de tareas y accesos directos.',
-    'Corregido el buscador de Fondos Online cuando una consulta específica no devolvía resultados.',
+    'Eliminados 213 folletos duplicados entre fuentes y códigos truncados, reduciendo además 37 MB el tamaño de la base de datos.',
+    'Corregido el conflicto donde seleccionar un Ambiente Dinámico después de una imagen fija no quitaba la imagen.',
+    'Corregido el ícono de imagen rota en Proyector / Mini PiP al abrir archivos con paréntesis como "(2)".',
+    'Mejorado el buscador de Fondos Online con soporte en español/inglés y cascada Openverse + Wikimedia + NASA.',
   ],
   tenEnCuenta: [
-    'Disponible desde esta versión con instaladores oficiales para Windows (.exe), macOS (.dmg para Apple Silicon e Intel) y Linux (.AppImage).',
-    'Proyección, Biblia RVR1960, Himnarios y los 1.396 Mensajes funcionan 100% sin Internet; el Control Remoto, Atril y Portal del Pastor funcionan por WiFi local.',
-    'Únete a nuestra Comunidad Oficial en WhatsApp desde Ajustes → Acerca de para recibir mini cursos, soporte y proponer nuevas funciones.',
+    'Instaladores oficiales disponibles para Windows (.exe), macOS Apple Silicon e Intel (.dmg) y Linux (.AppImage).',
+    'Chat Interno WiFi, Control Remoto, Atril y Portal del Pastor funcionan 100% en red WiFi local sin necesidad de Internet.',
+    'Únete a nuestra Comunidad Oficial en WhatsApp desde Ajustes → Acerca de para recibir mini cursos y soporte.',
   ],
 };
 

@@ -21,9 +21,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeAllListeners('sync-projector');
   },
 
-  // ---------- Canciones (persistencia real en disco) ----------
+  // ---------- Canciones (persistencia real en disco + extractor YouTube) ----------
   listSongs: () => ipcRenderer.invoke('songs/list'),
   saveSongs: (payload) => ipcRenderer.invoke('songs/save', payload),
+  fetchYoutubeLyrics: (urlOrTitle) => ipcRenderer.invoke('songs/fetch-youtube-lyrics', urlOrTitle),
 
   // ---------- Imágenes y Videos (persistencia real en disco + buscador online) ----------
   openImageDialog: (opts) => ipcRenderer.invoke('images/open-dialog', opts),
@@ -50,7 +51,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setProjectorAlwaysOnTop: (flag) => ipcRenderer.invoke('projector:set-always-on-top', flag),
   onProjectorState: (callback) => onChannel('projector:state', callback),
 
-  // ---------- Control Remoto WiFi & Stage Display (Celular / Tablet) ----------
+  // ---------- Control Remoto WiFi, Stage Display & Chat Interno por Áreas ----------
   remote: {
     start: (opts) => ipcRenderer.invoke('remote:start', opts),
     stop: () => ipcRenderer.invoke('remote:stop'),
@@ -59,6 +60,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     syncState: (payload) => ipcRenderer.send('remote:sync-state', payload),
     onCommand: (callback) => onChannel('remote:command', callback),
     onClientsChange: (callback) => onChannel('remote:clients', callback),
+    sendChat: (payload) => ipcRenderer.invoke('remote:chat-send', payload),
+    getChatHistory: () => ipcRenderer.invoke('remote:chat-history'),
+    clearChat: () => ipcRenderer.invoke('remote:chat-clear'),
+    onChatMessage: (callback) => onChannel('remote:chat-message', callback),
   },
 
   // ---------- Biblia bilingüe (inglés offline) ----------

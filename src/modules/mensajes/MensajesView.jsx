@@ -149,6 +149,21 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
     return lista.filter((m) => m.fuente === fuenteFiltro);
   }, [lista, fuenteFiltro]);
 
+  // Paginación de 50 en 50 (idéntica a Alabanzas) para fluidez instantánea sin sobrecargar el DOM
+  const PAGE_SIZE = 50;
+  const [paginaMensajes, setPaginaMensajes] = useState(1);
+  const totalPaginas = Math.max(1, Math.ceil(listaFiltrada.length / PAGE_SIZE));
+  const paginaSegura = Math.min(paginaMensajes, totalPaginas);
+
+  useEffect(() => {
+    setPaginaMensajes(1);
+  }, [anio, fuenteFiltro, termino]);
+
+  const listaPaginada = useMemo(() => {
+    const start = (paginaSegura - 1) * PAGE_SIZE;
+    return listaFiltrada.slice(start, start + PAGE_SIZE);
+  }, [listaFiltrada, paginaSegura]);
+
   // Aplana párrafos + sub-diapositivas en una lista de "slides"
   const diapositivas = useMemo(() => {
     if (!abierto || !Array.isArray(abierto.parrafos)) return [];
@@ -369,19 +384,50 @@ export default function MensajesView({ listWidth = 400, onListSplitterDown }) {
               ) : listaFiltrada.length === 0 ? (
                 <div className="text-xs text-zinc-500 italic p-4">No hay mensajes en este año.</div>
               ) : (
-                listaFiltrada.map((m) => (
-                  <button key={m.id} onClick={() => abrirMensaje(m.id)} className="w-full text-left p-3 rounded-xl hover:bg-zinc-800 transition">
+                listaPaginada.map((m) => (
+                  <button
+                    key={m.id}
+                    onClick={() => abrirMensaje(m.id)}
+                    className={`w-full text-left p-2.5 rounded-xl transition ${
+                      abierto?.mensaje?.id === m.id
+                        ? 'bg-emerald-500/15 border border-emerald-500/35'
+                        : 'hover:bg-zinc-800 border border-transparent'
+                    }`}
+                  >
                     <div className="flex items-center gap-2">
-                      <span className="text-xs text-zinc-400 shrink-0 font-mono">{m.codigo || '—'}</span>
-                      <span className="text-sm font-semibold text-white truncate">{m.titulo || '(sin título)'}</span>
-                      {m.fuente && <span className="ml-auto text-[9px] font-bold uppercase tracking-wide bg-zinc-700/60 text-zinc-300 rounded px-1.5 py-0.5 shrink-0">{m.fuente}</span>}
+                      <span className="text-[11px] text-emerald-300/80 shrink-0 font-mono">{m.codigo || '—'}</span>
+                      <span className="text-xs font-semibold text-white truncate">{m.titulo || '(sin título)'}</span>
+                      {m.fuente && <span className="ml-auto text-[9px] font-bold uppercase tracking-wide bg-zinc-800 text-zinc-400 rounded px-1.5 py-0.5 shrink-0">{m.fuente}</span>}
                     </div>
-                    <div className="text-xs text-zinc-400 mt-1">{m.fecha}{m.lugar ? ' · ' + m.lugar : ''}</div>
+                    <div className="text-[11px] text-zinc-500 mt-0.5 truncate">{m.fecha}{m.lugar ? ' · ' + m.lugar : ''}</div>
                   </button>
                 ))
               )
             )}
           </div>
+          {!termino.trim() && totalPaginas > 1 && (
+            <div className="px-3 py-2 border-t border-zinc-800 bg-zinc-950/60 flex items-center justify-between gap-2 text-xs shrink-0">
+              <button
+                type="button"
+                disabled={paginaSegura <= 1}
+                onClick={() => setPaginaMensajes((p) => Math.max(1, p - 1))}
+                className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold disabled:opacity-35 transition"
+              >
+                ← Anterior
+              </button>
+              <span className="text-[11px] text-zinc-400 font-mono tabular-nums">
+                Pág. {paginaSegura} / {totalPaginas}
+              </span>
+              <button
+                type="button"
+                disabled={paginaSegura >= totalPaginas}
+                onClick={() => setPaginaMensajes((p) => Math.min(totalPaginas, p + 1))}
+                className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold disabled:opacity-35 transition"
+              >
+                Siguiente →
+              </button>
+            </div>
+          )}
         </aside>
         <div onMouseDown={onListSplitterDown} className="w-1.5 shrink-0 cursor-col-resize bg-zinc-800/60 hover:bg-blue-500/60 transition-colors" title="Arrastrar para ajustar" />
 

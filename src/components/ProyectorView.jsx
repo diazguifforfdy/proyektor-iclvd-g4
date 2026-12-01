@@ -99,6 +99,22 @@ export default function ProyectorView() {
           ],
           { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
         );
+      } else if (transicion === 'rise') {
+        el.animate(
+          [
+            { opacity: 0, transform: 'translate3d(0, 26px, 0) scale(0.99)' },
+            { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
+          ],
+          { duration: 480, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
+        );
+      } else if (transicion === 'blur-in') {
+        el.animate(
+          [
+            { opacity: 0, filter: 'blur(10px)', transform: 'scale(1.015)' },
+            { opacity: 1, filter: 'blur(0px)', transform: 'scale(1)' },
+          ],
+          { duration: 460, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        );
       } else if (transicion === 'zoom') {
         el.animate(
           [

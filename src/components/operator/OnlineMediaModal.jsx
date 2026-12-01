@@ -12,6 +12,17 @@ const PRESET_TOPICS = [
   { label: 'Abstracto Oscuro', query: 'dark bokeh' },
 ];
 
+const BIBLICAL_TOPICS = [
+  { label: '🗺️ Mapas de Israel', query: 'biblical israel canaan map' },
+  { label: '⛵ Viajes de Pablo', query: 'paul missionary journeys map' },
+  { label: '🏜️ Ruta del Éxodo', query: 'exodus sinai map' },
+  { label: '⛺ Tabernáculo / Templo', query: 'tabernacle solomon temple' },
+  { label: '🏛️ Jerusalén Antigua', query: 'ancient jerusalem temple' },
+  { label: '📜 Pergaminos / Biblia', query: 'dead sea scrolls bible manuscript' },
+  { label: '🌊 Mar de Galilea', query: 'sea of galilee israel' },
+  { label: '🏔️ Monte Sinaí / Olivos', query: 'mount sinai olives jerusalem' },
+];
+
 export default function OnlineMediaModal({
   targetCategory = 'Fondos de paisajes',
   onImported,
@@ -19,6 +30,7 @@ export default function OnlineMediaModal({
   onClose,
   onNotify,
 }) {
+  const [mediaMode, setMediaMode] = useState('fondos'); // 'fondos' | 'biblia'
   const [query, setQuery] = useState('sunset sky');
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -140,6 +152,46 @@ export default function OnlineMediaModal({
 
         {/* Buscador y categorías rápidas */}
         <div className="p-4 border-b border-white/[0.08] space-y-3 bg-zinc-950/40">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl bg-zinc-900 border border-zinc-800 p-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setMediaMode('fondos');
+                  setQuery('sunset sky');
+                  runSearch('sunset sky');
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  mediaMode === 'fondos'
+                    ? 'bg-sky-600 text-white'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                🌄 Fondos de Proyección HD
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMediaMode('biblia');
+                  setQuery('biblical israel canaan map');
+                  runSearch('biblical israel canaan map');
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  mediaMode === 'biblia'
+                    ? 'bg-amber-600 text-white'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                🗺️ Enseñanza Bíblica (Mapas e Historia)
+              </button>
+            </div>
+            <span className="text-[11px] text-zinc-500">
+              {mediaMode === 'biblia'
+                ? 'Mapas bíblicos, Tabernáculo, Viajes de Pablo y escenas históricas libres de derechos.'
+                : 'Fondos panorámicos 16:9 libres de derechos para alabanzas, Biblia y sermones.'}
+            </span>
+          </div>
+
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -152,7 +204,11 @@ export default function OnlineMediaModal({
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar fondos (ej. cielo nubes, montañas amanecer, cruz, luz dorada, bosque)..."
+                placeholder={
+                  mediaMode === 'biblia'
+                    ? 'Buscar recursos bíblicos (ej. mapa Israel, Tabernáculo, viajes de Pablo, Jerusalén)...'
+                    : 'Buscar fondos (ej. cielo nubes, montañas amanecer, cruz, luz dorada, bosque)...'
+                }
                 className="w-full h-10 bg-zinc-900 border border-zinc-700 rounded-xl pl-10 pr-4 text-sm text-white outline-none focus:border-sky-500 transition"
               />
             </div>
@@ -167,7 +223,7 @@ export default function OnlineMediaModal({
           </form>
 
           <div className="flex flex-wrap gap-1.5">
-            {PRESET_TOPICS.map((t) => (
+            {(mediaMode === 'biblia' ? BIBLICAL_TOPICS : PRESET_TOPICS).map((t) => (
               <button
                 key={t.label}
                 type="button"
@@ -175,7 +231,11 @@ export default function OnlineMediaModal({
                   setQuery(t.query);
                   runSearch(t.query);
                 }}
-                className="px-3 py-1 rounded-full bg-white/[0.04] hover:bg-sky-500/20 border border-white/[0.08] hover:border-sky-500/40 text-xs text-zinc-300 hover:text-sky-200 transition"
+                className={`px-3 py-1 rounded-full border text-xs transition ${
+                  mediaMode === 'biblia'
+                    ? 'bg-amber-500/10 hover:bg-amber-500/20 border-amber-500/25 text-amber-200'
+                    : 'bg-white/[0.04] hover:bg-sky-500/20 border-white/[0.08] hover:border-sky-500/40 text-zinc-300 hover:text-sky-200'
+                }`}
               >
                 <Sparkles size={11} className="inline mr-1 opacity-70" />
                 {t.label}

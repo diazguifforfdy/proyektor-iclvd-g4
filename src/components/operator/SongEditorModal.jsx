@@ -1,6 +1,7 @@
 import React, { useState, useRef, useMemo } from 'react';
 import {
   X, Wand2, Music, Eye, MousePointerClick, FileText, Eraser, Plus, Sparkles,
+  Link2, MessageCircle, Loader2,
 } from 'lucide-react';
 import {
   getDiatonicChordsForKey,
@@ -9,6 +10,39 @@ import {
   hasChords,
   stripChords,
 } from '../../utils/chords';
+
+// Limpia letras pegadas desde WhatsApp: quita encabezados de hora/remitente, asteriscos y emojis sueltos
+export function cleanWhatsAppLyrics(rawText) {
+  const lines = String(rawText || '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) =>
+      line
+        // Quita formato [19:32, 1/12/2026] Nombre: o 19:32 - Nombre:
+        .replace(/^\[?\d{1,2}:\d{2}(?:[^\]]*)\]?\s*[-–]?\s*[^:\n]{1,40}:\s*/i, '')
+        // Quita negritas/cursivas de WhatsApp (*texto* / _texto_)
+        .replace(/[*_~`]/g, '')
+        // Quita notas musicales y emojis decorativos al inicio/final
+        .replace(/^[\u{1F300}-\u{1FAFF}\u2600-\u27BF♪♫•·\-–—]+\s*/gu, '')
+        .replace(/\s*[\u{1F300}-\u{1FAFF}\u2600-\u27BF♪♫]+$/gu, '')
+        .trim()
+    );
+
+  // Colapsa múltiples líneas vacías consecutivas en un solo separador de estrofa
+  const out = [];
+  let prevBlank = true;
+  for (const l of lines) {
+    if (!l) {
+      if (!prevBlank) out.push('');
+      prevBlank = true;
+    } else {
+      out.push(l);
+      prevBlank = false;
+    }
+  }
+  while (out.length && !out[out.length - 1]) out.pop();
+  return out.join('\n');
+}
 
 const QUICK_KEYS = ['C', 'D', 'E', 'F', 'G', 'A', 'B', 'Am', 'Dm', 'Em', 'Bm', 'F#m'];
 const SECTION_TEMPLATES = [
@@ -65,7 +99,61 @@ export default function SongEditorModal({
   const [customChord, setCustomChord] = useState('');
   const [eraserMode, setEraserMode] = useState(false);
   const [notation, setNotation] = useState('en'); // 'en' | 'es'
+  const [ytInput, setYtInput] = useState('');
+  const [ytLoading, setYtLoading] = useState(false);
   const textareaRef = useRef(null);
+
+  const handleImportYouTube = async () => {
+    const raw = (ytInput || songTitle || '').trim();
+    if (!raw) {
+      onNotify?.('Pega un enlace de YouTube o escribe el nombre de la alabanza.');
+      return;
+    }
+    if (!window.electronAPI?.fetchYoutubeLyrics) {
+      onNotify?.('La extracción desde YouTube está disponible en la aplicación de escritorio.');
+      return;
+    }
+    setYtLoading(true);
+    try {
+      const res = await window.electronAPI.fetchYoutubeLyrics(raw);
+      if (res?.ok && res?.lyrics) {
+        if (res.title && !songTitle.trim()) setSongTitle(res.title);
+        if (res.author && !songAuthor.trim()) setSongAuthor(res.author);
+        setSongLyrics(res.lyrics);
+        setEditorMode('texto');
+        onNotify?.(
+          res.source === 'youtube-cc'
+            ? 'Letra extraída de los subtítulos de YouTube. Revísala y guarda.'
+            : 'Letra encontrada por título. Revísala y ajusta estrofas si hace falta.'
+        );
+      } else {
+        if (res?.title && !songTitle.trim()) setSongTitle(res.title);
+        if (res?.author && !songAuthor.trim()) setSongAuthor(res.author);
+        onNotify?.(res?.error || 'No se encontraron subtítulos públicos en ese video.');
+      }
+    } catch (err) {
+      onNotify?.('Error conectando con YouTube: ' + (err?.message || err));
+    } finally {
+      setYtLoading(false);
+    }
+  };
+
+  const handleCleanWhatsApp = async () => {
+    let source = songLyrics;
+    if (!String(source || '').trim() && navigator.clipboard?.readText) {
+      try {
+        source = await navigator.clipboard.readText();
+      } catch { /* ignore */ }
+    }
+    if (!String(source || '').trim()) {
+      onNotify?.('Copia la letra desde WhatsApp o pégala en el cuadro de texto primero.');
+      return;
+    }
+    const cleaned = cleanWhatsAppLyrics(source);
+    setSongLyrics(cleaned);
+    setEditorMode('texto');
+    onNotify?.('Letra de WhatsApp limpiada y organizada por estrofas.');
+  };
 
   const paletteChords = useMemo(
     () => getDiatonicChordsForKey(songNote || 'C', notation),
@@ -227,6 +315,43 @@ export default function SongEditorModal({
             >
               {categories.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
+          </div>
+
+          {/* Importador rápido desde YouTube o WhatsApp */}
+          <div className="flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-sky-500/[0.06] border border-sky-500/20">
+            <div className="relative flex-1 min-w-[220px]">
+              <Link2 size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-sky-400" />
+              <input
+                value={ytInput}
+                onChange={(e) => setYtInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleImportYouTube();
+                  }
+                }}
+                placeholder="Pega un link de YouTube o título para extraer la letra automáticamente..."
+                className="w-full h-8 bg-zinc-950 border border-zinc-800 rounded-lg pl-8 pr-3 text-xs text-zinc-100 placeholder-zinc-500 focus:border-sky-500 focus:outline-none"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={ytLoading}
+              onClick={handleImportYouTube}
+              className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition disabled:opacity-50"
+              title="Extrae título y letra desde YouTube (subtítulos CC o buscador de letras)"
+            >
+              {ytLoading ? <Loader2 size={13} className="animate-spin" /> : <Link2 size={13} />}
+              {ytLoading ? 'Extrayendo...' : 'Extraer de YouTube'}
+            </button>
+            <button
+              type="button"
+              onClick={handleCleanWhatsApp}
+              className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/35 text-emerald-200 text-xs font-bold transition"
+              title="Pega o limpia una letra enviada por WhatsApp (quita fechas, remitentes y emojis)"
+            >
+              <MessageCircle size={13} /> Limpiar WhatsApp
+            </button>
           </div>
 
           {/* Barra de modos y herramientas de acordes */}

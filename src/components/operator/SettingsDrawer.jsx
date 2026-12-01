@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Settings, Heart, Wifi, X, Sparkles, RotateCcw, FolderOpen, ExternalLink, QrCode,
   ChevronRight, Monitor, Smartphone, Copy, Check, Shield, Database, RefreshCw,
@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../../store';
 import { AMBIENT_PRESETS } from '../AmbientBackground';
-import { FUENTES } from '../../utils/songUtils';
+import { FUENTES, TRANSICIONES_PROYECTOR } from '../../utils/songUtils';
 
 const PAYPAL_URL = 'https://www.paypal.com/donate/?hosted_button_id=REEMPLAZAR_AQUI';
 const WEBSITE_URL = 'https://diazguifforfdy.github.io/vision-iclvd/';
@@ -42,6 +42,7 @@ export default function SettingsDrawer({
     setEstado, aplicarAmbiente, resetEstilos,
   } = useStore();
 
+  const panelRef = useRef(null);
   const [mostrarDatosBancarios, setMostrarDatosBancarios] = useState(false);
   const [pinInput, setPinInput] = useState(remoteStatus?.pin || '');
   const [portInput, setPortInput] = useState(String(remoteStatus?.port || 3550));
@@ -59,6 +60,25 @@ export default function SettingsDrawer({
     }
   }, [settingsTab]);
 
+  // Cierre automático al hacer clic fuera del panel lateral o presionar Escape
+  useEffect(() => {
+    const handlePointerDown = (e) => {
+      if (!panelRef.current) return;
+      if (panelRef.current.contains(e.target)) return;
+      if (e.target && e.target.closest && e.target.closest('[data-settings-toggle="true"]')) return;
+      onClose?.();
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [onClose]);
+
   const copyText = (key, text) => {
     if (!text) return;
     navigator.clipboard?.writeText(text).then(() => {
@@ -69,107 +89,123 @@ export default function SettingsDrawer({
   };
 
   return (
-    <div className="absolute bottom-0 left-20 right-0 z-50 bg-zinc-900/95 backdrop-blur-md border-t border-zinc-700 shadow-2xl">
-      {/* Pestañas superiores */}
-      <div className="flex items-center gap-1 border-b border-zinc-800 px-4">
-        <button
-          onClick={() => setSettingsTab('estilos')}
-          className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold border-b-2 -mb-px transition ${
-            settingsTab === 'estilos' ? 'border-emerald-500 text-white' : 'border-transparent text-zinc-400 hover:text-white'
-          }`}
-        >
-          <Settings size={14} /> Estilos y Pantalla
-        </button>
-        <button
-          onClick={() => setSettingsTab('remoto')}
-          className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold border-b-2 -mb-px transition ${
-            settingsTab === 'remoto' ? 'border-amber-500 text-amber-200' : 'border-transparent text-zinc-400 hover:text-white'
-          }`}
-        >
-          <Wifi size={14} /> Control Remoto &amp; Atril WiFi
-          {remoteStatus?.running && (
-            <span className="ml-1 px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
-              ON
-            </span>
-          )}
-        </button>
-        <button
-          onClick={() => setSettingsTab('acerca')}
-          className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold border-b-2 -mb-px transition ${
-            settingsTab === 'acerca' ? 'border-blue-500 text-white' : 'border-transparent text-zinc-400 hover:text-white'
-          }`}
-        >
-          <Heart size={14} /> Acerca de &amp; Respaldos
-        </button>
+    <aside
+      ref={panelRef}
+      aria-label="Panel vertical de ajustes"
+      className="w-[385px] xl:w-[420px] shrink-0 h-full bg-[#0b0f17] border-l border-white/[0.1] shadow-2xl flex flex-col z-40 overflow-hidden"
+    >
+      {/* Cabecera fija del panel vertical */}
+      <div className="px-4 py-3 border-b border-white/[0.08] bg-white/[0.02] flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2">
+          <Settings size={16} className="text-emerald-400" />
+          <span className="text-xs font-bold uppercase tracking-widest text-zinc-100">Ajustes</span>
+        </div>
         <button
           onClick={onClose}
-          className="ml-auto p-1.5 rounded-md text-zinc-500 hover:text-white hover:bg-zinc-800 transition"
-          title="Cerrar panel de configuración"
+          className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.08] transition"
+          title="Cerrar panel de configuración (o clic afuera)"
         >
           <X size={16} />
         </button>
       </div>
 
-      {/* ================= TAB 1: ESTILOS Y PANTALLA (FASE 2) ================= */}
+      {/* Pestañas verticales compactas */}
+      <div className="grid grid-cols-3 border-b border-white/[0.08] bg-zinc-950/40 shrink-0">
+        <button
+          onClick={() => setSettingsTab('estilos')}
+          className={`inline-flex items-center justify-center gap-1.5 px-2 py-2.5 text-[11px] font-bold border-b-2 transition ${
+            settingsTab === 'estilos'
+              ? 'border-emerald-500 text-emerald-300 bg-emerald-500/10'
+              : 'border-transparent text-zinc-400 hover:text-white'
+          }`}
+        >
+          <Settings size={13} /> Estilos
+        </button>
+        <button
+          onClick={() => setSettingsTab('remoto')}
+          className={`inline-flex items-center justify-center gap-1.5 px-2 py-2.5 text-[11px] font-bold border-b-2 transition ${
+            settingsTab === 'remoto'
+              ? 'border-amber-500 text-amber-200 bg-amber-500/10'
+              : 'border-transparent text-zinc-400 hover:text-white'
+          }`}
+        >
+          <Wifi size={13} /> WiFi
+          {remoteStatus?.running && (
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+          )}
+        </button>
+        <button
+          onClick={() => setSettingsTab('acerca')}
+          className={`inline-flex items-center justify-center gap-1.5 px-2 py-2.5 text-[11px] font-bold border-b-2 transition ${
+            settingsTab === 'acerca'
+              ? 'border-sky-500 text-sky-200 bg-sky-500/10'
+              : 'border-transparent text-zinc-400 hover:text-white'
+          }`}
+        >
+          <Heart size={13} /> Acerca de
+        </button>
+      </div>
+
+      {/* ================= TAB 1: ESTILOS Y PANTALLA (VERTICAL ORDENADO) ================= */}
       {settingsTab === 'estilos' && (
-        <div className="p-4 space-y-4 max-h-[62vh] overflow-y-auto custom-scrollbar">
-          {/* Fila 1: Ambiente minimalista, transición y barra inferior */}
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pb-3 border-b border-white/[0.07]">
-            <div className="flex items-center gap-2 text-xs text-zinc-400">
-              <span className="font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
-                <Sparkles size={13} /> Ambiente
+        <div className="flex-1 p-4 space-y-4 overflow-y-auto custom-scrollbar">
+          {/* Bloque 1: Ambiente y Animación */}
+          <div className="p-3.5 rounded-xl bg-zinc-900/60 border border-white/[0.07] space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+                <Sparkles size={13} /> Ambiente &amp; Animación
               </span>
-              <div className="flex flex-wrap gap-1.5">
-                {AMBIENT_PRESETS.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => aplicarAmbiente(p.id)}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs transition ${
-                      ambientePreset === p.id
-                        ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-200 font-semibold'
-                        : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white hover:bg-white/[0.07]'
-                    }`}
-                  >
-                    <span className="w-3 h-3 rounded-full border border-white/25 shrink-0" style={{ background: p.swatch }} />
-                    {p.nombre}
-                  </button>
-                ))}
-              </div>
+              <button
+                type="button"
+                onClick={() => { resetEstilos(); mostrarAviso('Estilos restablecidos a valores de fábrica.'); }}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-[10px] text-zinc-300 transition"
+                title="Restablecer todos los estilos por defecto"
+              >
+                <RefreshCw size={11} /> Restablecer
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {AMBIENT_PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => aplicarAmbiente(p.id)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] transition ${
+                    ambientePreset === p.id
+                      ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-200 font-semibold'
+                      : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white hover:bg-white/[0.07]'
+                  }`}
+                >
+                  <span className="w-2.5 h-2.5 rounded-full border border-white/25 shrink-0" style={{ background: p.swatch }} />
+                  {p.nombre}
+                </button>
+              ))}
             </div>
 
-            <label className="flex items-center gap-2 text-xs text-zinc-400">
-              <span className="font-bold uppercase tracking-wider text-zinc-300">Transición</span>
-              <select
-                value={transicion}
-                onChange={(e) => setEstado({ transicion: e.target.value })}
-                className="bg-zinc-800 border border-white/10 rounded-lg px-2 py-1 text-xs text-white outline-none"
-              >
-                <option value="fade">Fundido suave</option>
-                <option value="slide">Deslizar discreto</option>
-                <option value="zoom">Zoom sutil</option>
-                <option value="none">Instantánea</option>
-              </select>
-            </label>
+            <div className="grid grid-cols-1 gap-2 pt-1 border-t border-white/[0.06]">
+              <label className="flex flex-col gap-1 text-[11px] text-zinc-400">
+                <span className="font-semibold text-zinc-300">Animación de entrada de letra</span>
+                <select
+                  value={transicion}
+                  onChange={(e) => setEstado({ transicion: e.target.value })}
+                  className="bg-zinc-800 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none focus:border-emerald-500"
+                >
+                  {TRANSICIONES_PROYECTOR.map((t) => (
+                    <option key={t.id} value={t.id}>{t.label} — {t.desc}</option>
+                  ))}
+                </select>
+              </label>
 
-            <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={mostrarBarraInferior}
-                onChange={(e) => setEstado({ mostrarBarraInferior: e.target.checked })}
-                className="accent-emerald-500"
-              />
-              Barra inferior minimalista
-            </label>
-
-            <button
-              type="button"
-              onClick={() => { resetEstilos(); mostrarAviso('Estilos restablecidos a valores de fábrica.'); }}
-              className="ml-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-[11px] text-zinc-300 transition"
-              title="Restablecer todos los estilos por defecto"
-            >
-              <RefreshCw size={12} /> Restablecer
-            </button>
+              <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer pt-0.5">
+                <input
+                  type="checkbox"
+                  checked={mostrarBarraInferior}
+                  onChange={(e) => setEstado({ mostrarBarraInferior: e.target.checked })}
+                  className="accent-emerald-500"
+                />
+                Barra inferior minimalista
+              </label>
+            </div>
           </div>
 
           {/* Fila 2: Tipografía, Interlineado y Auto-Fit */}
@@ -391,7 +427,7 @@ export default function SettingsDrawer({
 
       {/* ================= TAB 2: CONTROL REMOTO WIFI & ATRIL (FASE 3 & 4) ================= */}
       {settingsTab === 'remoto' && (
-        <div className="p-5 max-h-[65vh] overflow-y-auto custom-scrollbar space-y-4">
+        <div className="flex-1 p-4 overflow-y-auto custom-scrollbar space-y-4">
           {!window.electronAPI?.remote ? (
             <div className="p-4 rounded-xl bg-zinc-800/50 border border-zinc-700 text-xs text-zinc-400">
               El servidor de Control Remoto WiFi requiere la aplicación de escritorio (Electron).
@@ -450,7 +486,7 @@ export default function SettingsDrawer({
 
               {remoteStatus?.running && (
                 <div className="space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 gap-3.5">
                     {/* QR 1: Control Remoto Operador */}
                     <div className="bg-zinc-800/40 border border-emerald-500/25 rounded-xl p-4 flex flex-col items-center text-center gap-3">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
@@ -534,7 +570,7 @@ export default function SettingsDrawer({
                         {(remoteStatus.clients || []).length}
                       </span>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-36 overflow-y-auto custom-scrollbar">
+                    <div className="grid grid-cols-1 gap-2 max-h-40 overflow-y-auto custom-scrollbar">
                       {(remoteStatus.clients || []).length === 0 ? (
                         <div className="col-span-full text-xs text-zinc-500 italic py-4 text-center">
                           Escanea cualquiera de los 3 códigos QR con un celular, tablet o laptop conectado al mismo WiFi.
@@ -566,7 +602,7 @@ export default function SettingsDrawer({
 
       {/* ================= TAB 3: ACERCA DE, MÁS INFORMACIÓN & RESPALDOS ================= */}
       {settingsTab === 'acerca' && (
-        <div className="p-5 max-h-[65vh] overflow-y-auto custom-scrollbar space-y-4">
+        <div className="flex-1 p-4 overflow-y-auto custom-scrollbar space-y-4">
           <div className="bg-zinc-800/40 border border-zinc-800 rounded-xl p-5 space-y-4">
             <div className="flex items-center gap-4">
               <div className="w-14 h-14 flex items-center justify-center shrink-0">
@@ -624,7 +660,7 @@ export default function SettingsDrawer({
               <h4 className="text-sm font-bold text-zinc-100">Más Información · Origen y Propósito Ministerial</h4>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs leading-relaxed">
+            <div className="grid grid-cols-1 gap-2.5 text-xs leading-relaxed">
               <div className="p-3.5 rounded-xl bg-zinc-900/50 border border-white/[0.06] space-y-1">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">Quién lo desarrolló</div>
                 <p className="text-zinc-300">
@@ -797,6 +833,6 @@ export default function SettingsDrawer({
           </div>
         </div>
       )}
-    </div>
+    </aside>
   );
 }
